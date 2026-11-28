@@ -116,3 +116,55 @@ namespace Olca.Tests.Battle
         }
     }
 }
+
+namespace Olca.Tests.Battle
+{
+    public sealed class PortableOptionalEnemy494Tests
+    {
+        private static PortableBattlePackage Guard(bool floors)
+        {
+            var cards=new SimpleCardFactory();var deck=cards.CreateStarterDeck();
+            var catalog=DungeonCheckpointSession.CreateDefault(DungeonConfig.CreateTestDungeon(20,30,19),deck).Definitions;
+            var route=Olca.Application.Management.DungeonCoreFactory.CreateTrialGuard488(catalog,cards,new EnemyPoiseDefinition(30,18,180));
+            var defs=route.CreateDepartureSession().Definitions;var session=new DungeonCheckpointSession(defs,new MemoryCheckpointStore(defs));
+            _=new Olca.Core.Logic.Integration.DungeonBattleManager(route.CreateInitialMap(0),new PlayerCharacter(100),deck,new SeededBattleRandom(1),new MockLogger(),checkpoints:session);
+            var departure=session.Store.Read();departure.Player.GridX=1;
+            var encounter=new CheckpointBattleDto{ContactCell=3,ParticipantCells=new[]{3},HandLimit=10,GridOriginX=0};
+            Assert.IsTrue(CheckpointBattlePlan.TryCreate(departure,encounter,defs,73,null,c=>"fallback/v1/"+c.Rarity+"/"+c.Id,out var plan,out var error),error);
+            var t=CheckpointBattleFactory.ProductBasicTiming;var rules=new PortableBattleRules{ChargeFrames=60,IntervalFrames=12,HitInvincibilityMs=600,StartupFrames=t.StartupFrames,RecoveryFrames=t.RecoveryFrames,CancelAfterFrames=t.CancelAfterFrames,GaugeSpeed=2};
+            return floors?PortableBattlePackage.Capture(route,PortableCheckpointJson.Encode(new FloorSequenceCheckpointDto{RouteId=route.RouteId,Revision=route.Revision,RouteHash=route.RouteHash,FloorIndex=0,State=plan.Snapshot}),rules,73):PortableBattlePackage.Capture(defs,PortableCheckpointJson.Encode(plan.Snapshot),rules,73);
+        }
+        [TestCase(false,false)] [TestCase(false,true)] [TestCase(true,false)] [TestCase(true,true)]
+        public void 単階と階層の直接再生と保存Sessionが同じ盾AIで防御し隙だけ通常ダメージを受ける(bool floors,bool session)
+        {
+            var package=Guard(floors);var bytes=PortableCheckpointJson.Serialize(package);
+            var simulation=session?new PortableBattleSession(package).Simulation:package.CreateSimulation();
+            simulation.Step(new BattleFrameCommand(custom:new CustomScreenCommand(CustomCommandKind.Confirm)));
+            simulation.Step(new BattleFrameCommand(custom:new CustomScreenCommand(CustomCommandKind.ReturnToBattle)));
+            var battle=simulation.Battle;var enemy=battle.Enemies.Single();
+            for(int n=0;n<5;n++)simulation.Step(new BattleFrameCommand());
+            Assert.IsTrue(enemy.Guard.IsActive);enemy.TakeDamage(30,ElementType.None);Assert.AreEqual(60,enemy.CurrentHp);
+            for(int n=0;n<100&&!battle.TryGetEnemyAttackPreview(enemy,out _,out _,out _);n++)simulation.Step(new BattleFrameCommand());
+            Assert.IsTrue(battle.TryGetEnemyAttackPreview(enemy,out _,out _,out _));battle.Player.MoveTo(new Vector2Int(0,0));
+            for(int n=0;n<30;n++)simulation.Step(new BattleFrameCommand());
+            Assert.AreEqual(100,battle.Player.CurrentHp);Assert.IsTrue(battle.TryGetEnemyRecoveryPreview(enemy,out _,out _));
+            enemy.TakeDamage(30,ElementType.None);Assert.AreEqual(30,enemy.CurrentHp);CollectionAssert.AreEqual(bytes,PortableCheckpointJson.Serialize(package));
+        }
+        [Test] public void 未知IDと似た名前だけの敵を盾へ読み替えない()
+        {
+            var provider=DungeonOptionalEnemyDefinitions.CreateEnemyAI();
+            Assert.IsNull(provider.Create(new Enemy("unknown","未知",60,ElementType.None,new Vector2Int(3,0)),null));
+            Assert.IsNull(provider.Create(new Enemy("boss",DungeonGuard488.BossName,61,ElementType.None,new Vector2Int(3,0)),null));
+        }
+        [TestCase(false)] [TestCase(true)] public void 任意敵の再生はまとめ幅を変えても同一になる(bool floors)
+        {var p=Guard(floors);Assert.AreEqual(PortableBattleReplay.Trace(p),PortableBattleReplay.Trace(p,31,()=>GC.KeepAlive(new int[100])));}
+        [TestCase(null)] [TestCase("00112233445566778899aabbccddeeff")]
+        public void 探索デッキの共有世代factoryが通常保存と同じパスだけを返す(string generation)
+        {
+            var root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"olca494-"+Guid.NewGuid().ToString("N"));
+            var shared=Olca.Unity.ExplorationDeckFileStore.OpenForGeneration(root,generation);
+            Assert.AreEqual(Olca.Unity.SaveManager.OpenExplorationDecks(root,generation).ActivePath,shared.ActivePath);Assert.IsFalse(System.IO.Directory.Exists(root));
+            Assert.Throws<ArgumentException>(()=>Olca.Unity.ExplorationDeckFileStore.OpenForGeneration(root,"../bad"));
+        }
+    }
+}

@@ -554,3 +554,37 @@ namespace Olca.Core.Logic.Battle
         public static EnemyAIRegistration Pattern()=>new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new EnemyMovementAction(EnemyMovementKind.Approach,0),new DungeonGuard488()},EnemyPatternEndMode.Loop)},0);
     }
 }
+
+namespace Olca.Core.Logic.Battle
+{
+    /// <summary>Unityと保存再生が共有する任意敵登録。行動の実装は既存Coreを使う。</summary>
+    public static class DungeonOptionalEnemyDefinitions
+    {
+        public const string TrialArcherEnemyId=DungeonTrialArrowAction.EnemyId;
+        public const string TrialSwordEnemyId="trial-sword-slime-v1",TrialBombEnemyId="trial-bomb-slime-v1";
+        public static IEnemyAIProvider CreateEnemyAI()
+        {
+            EnemyAIRegistration Definition(Olca.Core.Logic.CardEffects.ICardDatabase database,string id){
+                var card=database?.GetCardById(id)??throw new InvalidOperationException("試用敵のカード定義がありません");
+                // 登録factory内で行動を毎回生成。隣接を待つStayは0、カード終了後の待ちは既存2秒を暫定借用。
+                return new EnemyAIRegistration(new[]{new EnemyActionPattern(0,EnemyActionPatternSamples.Slime(card,2000,database),EnemyPatternEndMode.Loop)},0);
+            }
+            return new PairEnemyProvider447(new EnemyAIRegistry(new System.Collections.Generic.Dictionary<string,Func<Enemy,Olca.Core.Logic.CardEffects.ICardDatabase,EnemyAIRegistration>>{
+                [DungeonStepArcherAction.EnemyId]=(e,d)=>new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonStepArcherAction()},EnemyPatternEndMode.Loop)},0),
+                [TrialArcherEnemyId]=(e,d)=>new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonTrialArrowAction()},EnemyPatternEndMode.Loop)},0),
+                [TrialSwordEnemyId]=(e,d)=>Definition(d,"sword"),[TrialBombEnemyId]=(e,d)=>Definition(d,"bomb")}));
+        }
+        private sealed class PairEnemyProvider447:IEnemyAIProvider
+        {
+            private readonly IEnemyAIProvider fallback;
+            public PairEnemyProvider447(IEnemyAIProvider fallback){this.fallback=fallback;}
+            public EnemyAIRegistration Create(Enemy enemy,Olca.Core.Logic.CardEffects.ICardDatabase cards)
+            {
+                if(DungeonGuard488.Matches(enemy))return DungeonGuard488.Pattern();
+                if(DungeonReaimCannon473.Matches(enemy))return new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonReaimCannon473()},EnemyPatternEndMode.Loop)},0);
+                if(enemy?.EnemyId==DungeonMixedPriority462.FrontId)return DungeonMixedPriority462.IsFront(enemy)?DungeonMixedPriority462.FrontPattern():null;
+                return DungeonFlyingDive455.Matches(enemy)?new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonFlyingDive455()},EnemyPatternEndMode.Loop)},0):(DungeonStepArcherAction.IsPairTrialBoss(enemy)||DungeonMixedPriority462.IsRear(enemy))?new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonStepArcherAction()},EnemyPatternEndMode.Loop)},0):fallback.Create(enemy,cards);
+            }
+        }
+    }
+}

@@ -494,6 +494,12 @@ namespace Olca.Unity
             DirectoryPath = System.IO.Path.GetFullPath(directory ?? throw new System.ArgumentNullException(nameof(directory)));
             this.io = io ?? new CheckpointFileIo();
         }
+        // 通常保存とUnity非依存CLIで同じ世代別パス・検証を使う。作成だけではI/Oしない。
+        public static ExplorationDeckFileStore OpenForGeneration(string progressDirectory,string generation,CheckpointFileIo io=null)
+        {
+            if(generation!=null&&!System.Guid.TryParseExact(generation,"N",out _))throw new System.ArgumentException("保存世代が不正です",nameof(generation));
+            return new ExplorationDeckFileStore(System.IO.Path.Combine(System.IO.Path.GetFullPath(progressDirectory),"exploration-decks",generation??"legacy"),io);
+        }
         private static string Hash(byte[] bytes)=>Olca.Core.Logic.Dungeon.PortableCheckpointJson.Hash(bytes);
         private static byte[] Encode(Olca.Core.Domain.ExplorationDeckProfile profile)=>Olca.Core.Logic.Dungeon.PortableCheckpointJson.Encode(profile);
         private static Olca.Core.Domain.ExplorationDeckProfile Decode(byte[] bytes)=>Olca.Core.Logic.Dungeon.PortableCheckpointJson.DecodeExplorationDecks(bytes);
@@ -560,7 +566,7 @@ namespace Olca.Unity
             error=null;if(!System.Guid.TryParseExact(generation,"N",out _)){error="新規保存世代が不正です";return false;}
             Olca.Core.Domain.ExplorationDeckProfile.Validate(plan);
             if(plan.Revision!=1||plan.SelectedDeckId==null||plan.Decks.Length!=1||plan.Decks[0].Cards.Length!=30){error="新規探索編成の計画が不正です";return false;}
-            var store=SaveManager.OpenExplorationDecks(root,generation,io);var current=store.Read(out error);if(current==null)return false;
+            var store=ExplorationDeckFileStore.OpenForGeneration(root,generation,io);var current=store.Read(out error);if(current==null)return false;
             var bytes=Olca.Core.Logic.Dungeon.PortableCheckpointJson.Encode(plan);
             bool Matches(Olca.Core.Domain.ExplorationDeckProfile value)=>System.Linq.Enumerable.SequenceEqual(bytes,Olca.Core.Logic.Dungeon.PortableCheckpointJson.Encode(value));
             if(Matches(current))return true;

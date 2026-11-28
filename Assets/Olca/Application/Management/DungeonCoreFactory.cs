@@ -82,30 +82,7 @@ namespace Olca.Application.Management
         public const string TrialStepArcherRouteId="trial-dungeon-archer-step-route-v2";
         public const string TrialArcherEnemyId=DungeonTrialArrowAction.EnemyId,TrialArcherRouteId="trial-dungeon-archer-route-v1";
         public const string TrialSwordEnemyId="trial-sword-slime-v1",TrialBombEnemyId="trial-bomb-slime-v1";
-        public static IEnemyAIProvider CreateTrialCardEnemyAI()
-        {
-            EnemyAIRegistration Definition(Olca.Core.Logic.CardEffects.ICardDatabase database,string id){
-                var card=database?.GetCardById(id)??throw new InvalidOperationException("試用敵のカード定義がありません");
-                // 登録factory内で行動を毎回生成。隣接を待つStayは0、カード終了後の待ちは既存2秒を暫定借用。
-                return new EnemyAIRegistration(new[]{new EnemyActionPattern(0,EnemyActionPatternSamples.Slime(card,2000,database),EnemyPatternEndMode.Loop)},0);
-            }
-            return new PairEnemyProvider447(new EnemyAIRegistry(new Dictionary<string,Func<Enemy,Olca.Core.Logic.CardEffects.ICardDatabase,EnemyAIRegistration>>{
-                [DungeonStepArcherAction.EnemyId]=(e,d)=>new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonStepArcherAction()},EnemyPatternEndMode.Loop)},0),
-                [TrialArcherEnemyId]=(e,d)=>new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonTrialArrowAction()},EnemyPatternEndMode.Loop)},0),
-                [TrialSwordEnemyId]=(e,d)=>Definition(d,SimpleCardFactory.Sword),[TrialBombEnemyId]=(e,d)=>Definition(d,SimpleCardFactory.Bomb)}));
-        }
-        private sealed class PairEnemyProvider447:IEnemyAIProvider
-        {
-            private readonly IEnemyAIProvider fallback;
-            public PairEnemyProvider447(IEnemyAIProvider fallback){this.fallback=fallback;}
-            public EnemyAIRegistration Create(Enemy enemy,Olca.Core.Logic.CardEffects.ICardDatabase cards)
-            {
-                if(DungeonGuard488.Matches(enemy))return DungeonGuard488.Pattern();
-                if(DungeonReaimCannon473.Matches(enemy))return new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonReaimCannon473()},EnemyPatternEndMode.Loop)},0);
-                if(enemy?.EnemyId==DungeonMixedPriority462.FrontId)return DungeonMixedPriority462.IsFront(enemy)?DungeonMixedPriority462.FrontPattern():null;
-                return DungeonFlyingDive455.Matches(enemy)?new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonFlyingDive455()},EnemyPatternEndMode.Loop)},0):(DungeonStepArcherAction.IsPairTrialBoss(enemy)||DungeonMixedPriority462.IsRear(enemy))?new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonStepArcherAction()},EnemyPatternEndMode.Loop)},0):fallback.Create(enemy,cards);
-            }
-        }
+        public static IEnemyAIProvider CreateTrialCardEnemyAI()=>DungeonOptionalEnemyDefinitions.CreateEnemyAI();
         // 階層間のHP・攻略デッキは既存契約で引き継ぐ。旧単体試用の定義を上書きしない。
         public const string TrialMixedRoute462="trial-dungeon-mixed-priority-route-v1";
         public static FloorSequenceDefinitions CreateTrialMixed462(CheckpointDefinitions catalog,SimpleCardFactory cards,EnemyPoiseDefinition normal)

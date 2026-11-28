@@ -214,7 +214,7 @@ namespace Olca.Core.Logic.Dungeon
         {
             var restored=Restore(out var catalog);var processing=Processing?.Restore();var r=Rules;var settings=new BattleSimulationSettings(restored.Player.MaxHp,1,r.ChargeFrames,r.IntervalFrames,r.ResolveChargeMultiplier());
             return new BattleSimulation(settings,ReplaySeed,random=>{
-                var battle=CheckpointBattleFactory.Create(restored.Player,new DungeonMap(restored.Map),restored.Deck,restored.Snapshot,restored.FirstHand,random,r.GaugeSpeed,exceed:processing?.Exceed,tuning:processing?.Tuning,fusion:processing?.Fusion,cardDatabase:catalog,checkpointRandomRestored:restored.Snapshot.Battle.Random!=null);
+                var battle=CheckpointBattleFactory.Create(restored.Player,new DungeonMap(restored.Map),restored.Deck,restored.Snapshot,restored.FirstHand,random,r.GaugeSpeed,exceed:processing?.Exceed,tuning:processing?.Tuning,fusion:processing?.Fusion,cardDatabase:catalog,checkpointRandomRestored:restored.Snapshot.Battle.Random!=null,enemyAIProvider:DungeonOptionalEnemyDefinitions.CreateEnemyAI());
                 battle.ConfigureDefaultHitInvincibility(r.HitInvincibilityMs);battle.ConfigureBasicAttackTiming(new PlayerAttackTiming(r.StartupFrames,r.RecoveryFrames,r.CancelAfterFrames));return battle;
             },true,randomState:RandomState,randomDraws:RandomDraws);
         }

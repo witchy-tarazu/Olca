@@ -46,7 +46,7 @@ namespace Olca.Core.Logic.Dungeon
                 var saved=store.Read();if(saved==null){if(store is ICheckpointReadStatus status&&status.ReadError!=null)throw new InvalidDataException(status.ReadError);if(!store.TryWrite(restored.Snapshot,out var error))throw new IOException(error);}
                 else if(!PortableCheckpointJson.Encode(saved).SequenceEqual(source.CheckpointEnvelope))throw new InvalidDataException("専用保存先に異なる状態があります。上書きしません");
                 var processing=source.Processing?.Restore();var session=new DungeonCheckpointSession(definitions,store);
-                if(!DungeonBattleManager.TryRestoreCheckpoint(session,new SeededBattleRandom(source.ReplaySeed,source.RandomState,source.RandomDraws),new Log(),out var manager,out var failure,processing?.Exceed,processing?.Tuning,processing?.Fusion,catalog))throw new InvalidDataException(failure);
+                if(!DungeonBattleManager.TryRestoreCheckpoint(session,new SeededBattleRandom(source.ReplaySeed,source.RandomState,source.RandomDraws),new Log(),out var manager,out var failure,processing?.Exceed,processing?.Tuning,processing?.Fusion,catalog,enemyAIProvider:DungeonOptionalEnemyDefinitions.CreateEnemyAI()))throw new InvalidDataException(failure);
                 AttachManager(manager);
             }
             Manager.ActivateCheckpoint();if(Simulation==null)throw new InvalidDataException("戦闘開始を復帰できません");
@@ -55,7 +55,7 @@ namespace Olca.Core.Logic.Dungeon
         {
             var state=route.Current.State;var session=floors.CreateCheckpointSession(route.Current.FloorIndex,route);store=session.Store;var processing=source.Processing?.Restore();
             return new DungeonBattleManager(state.Map,state.Player,state.Deck,new SeededBattleRandom(source.ReplaySeed),new Log(),processing?.Exceed,processing?.Tuning,processing?.Fusion,
-                checkpoints:session,restoration:state,cardDatabase:new PortableCardCatalog(session.Definitions.PortableCards.Values),hasNextFloor:route.Current.FloorIndex+1<floors.FloorCount);
+                checkpoints:session,restoration:state,cardDatabase:new PortableCardCatalog(session.Definitions.PortableCards.Values),hasNextFloor:route.Current.FloorIndex+1<floors.FloorCount,enemyAIProvider:DungeonOptionalEnemyDefinitions.CreateEnemyAI());
         }
         private void AttachManager(DungeonBattleManager manager)
         {
@@ -148,7 +148,7 @@ namespace Olca.Core.Logic.Dungeon
             }else{
                 var store=new MemoryCheckpointStore(definitions);if(!store.TryWrite(restored.Snapshot,out error))return null;session=new DungeonCheckpointSession(definitions,store);
             }
-            if(!DungeonBattleManager.TryRestoreCheckpoint(session,new SeededBattleRandom(Source.ReplaySeed),PortableBattleSession.CreateLogger(),out var manager,out error,processing?.Exceed,processing?.Tuning,processing?.Fusion,catalog,hasNext))return null;
+            if(!DungeonBattleManager.TryRestoreCheckpoint(session,new SeededBattleRandom(Source.ReplaySeed),PortableBattleSession.CreateLogger(),out var manager,out error,processing?.Exceed,processing?.Tuning,processing?.Fusion,catalog,hasNext,enemyAIProvider:DungeonOptionalEnemyDefinitions.CreateEnemyAI()))return null;
             if(Source.Rules.ExplorationNormalSpeedMilliPerSecond.HasValue)manager.Dungeon.ConfigureNormalMovementSpeed(Source.Rules.ExplorationNormalSpeedMilliPerSecond.Value);return manager;
         }
         public string Canonical(){var r=Restore();return string.Join("|",r.Snapshot.Boundary,r.Snapshot.Player.Hp,r.Snapshot.Currency,r.Deck.TotalCount,r.Obtained.Count,PortableCheckpointJson.Hash(ResultEnvelope))+
