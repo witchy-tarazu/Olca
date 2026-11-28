@@ -464,6 +464,39 @@ namespace Olca.Tests
                 var next=new Olca.Core.Domain.Enemy("next265","シヨウ",10,Olca.Core.Domain.ElementType.None,new Olca.Core.Domain.Vector2Int(3,0));view.Initialize(next,0);Assert.AreEqual(0,burst.ActiveCount);Assert.AreSame(next,view.TrackedEnemy);Assert.AreEqual(1,body.color.a);next.TakeDamage(10,Olca.Core.Domain.ElementType.None);render.Invoke(view,new object[]{.1f,body});Assert.Greater(burst.ActiveCount,0);go.SetActive(false);type.GetMethod("OnDisable",Private).Invoke(view,null);Assert.AreEqual(0,burst.ActiveCount);
             }finally{Olca.Unity.BattleVisualClock.SetPaused(clock,false);UnityEngine.Object.DestroyImmediate(go);}
         }
+        [TestCase(false)][TestCase(true)]
+        public void 盾兵の落盾は死亡時だけ進み再初期化と遮蔽で残らない(bool flip)
+        {
+            using var clock=new Olca.Tests.Mocks.PresentationClockScope();
+            var go=new GameObject("GuardDefeat498");var body=go.AddComponent<SpriteRenderer>();
+            var visual=go.AddComponent<Olca.Presentation.Battle.EnemyView>();
+            typeof(Olca.Presentation.Battle.EnemyView).GetField("enemyImage",Private).SetValue(visual,body);
+            var view=go.AddComponent<Olca.Presentation.Field.WorldEnemyView>();
+            var type=view.GetType();type.GetField("enemyView",Private).SetValue(view,visual);
+            type.GetField("deathFadeDuration",Private).SetValue(view,60f);
+            var owner=new object();Olca.Unity.BattleVisualClock.SetPaused(owner,true);
+            try{
+                var enemy=new Olca.Core.Domain.Enemy("boss",Olca.Core.Logic.Battle.DungeonGuard488.BossName,60,Olca.Core.Domain.ElementType.None,new Olca.Core.Domain.Vector2Int(3,0));
+                view.Initialize(enemy,0);body.flipX=flip;
+                enemy.TakeDamage(10,Olca.Core.Domain.ElementType.None);visual.RenderGuardDefeat(.5f);
+                Assert.IsNull(go.transform.Find("FallenGuardShield498"),"生存ヒットでは落とさない");
+                enemy.TakeDamage(50,Olca.Core.Domain.ElementType.None);
+                var render=type.GetMethod("RenderDeathBurst",Private);render.Invoke(view,new object[]{.04f,body});
+                var shield=body.transform.Find("FallenGuardShield498").GetComponent<SpriteRenderer>();
+                Assert.IsTrue(shield.gameObject.activeSelf);var start=shield.transform.localPosition;
+                var deathSprite=body.sprite;visual.RenderTrialGuard488(false,-1,1);Assert.AreSame(deathSprite,body.sprite,"通常の姿勢更新が死亡後に盾を持たせ直さない");
+                render.Invoke(view,new object[]{.16f,body});var later=shield.transform.localPosition;
+                Assert.Less(later.y,start.y);Assert.AreEqual(flip,shield.flipX);
+                Assert.AreEqual(flip?-1:1,Mathf.Sign(later.x-start.x));
+                render.Invoke(view,new object[]{.16f,body});Assert.AreEqual(later,shield.transform.localPosition,"同じ時計なら同じ姿勢");
+                Assert.AreEqual(0,((PixelBurstWorld)type.GetField("deathBurst",Private).GetValue(view)).ActiveCount,"共通撃破粒子を重ねない");
+                view.SetHiddenByBlindness(true);Assert.IsFalse(shield.gameObject.activeSelf);
+                view.SetHiddenByBlindness(false);render.Invoke(view,new object[]{.18f,body});Assert.IsFalse(shield.gameObject.activeSelf,"遮蔽解除で再生し直さない");
+                view.Initialize(new Olca.Core.Domain.Enemy("next","テスト",10,Olca.Core.Domain.ElementType.None,new Olca.Core.Domain.Vector2Int(3,0)),0);
+                Assert.IsFalse(shield.gameObject.activeSelf);Assert.AreEqual(10,view.TrackedEnemy.CurrentHp);
+            }finally{Olca.Unity.BattleVisualClock.SetPaused(owner,false);UnityEngine.Object.DestroyImmediate(go);}
+        }
+
         private static async Task Completed(Task task)
         {
             // Editor主スレッド停止中のwall-clockタイマー勝利だけで失敗させない。

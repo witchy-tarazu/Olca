@@ -66,10 +66,12 @@ namespace Olca.Presentation.Field
         [SerializeField,Min(0f)] private float deathFadeDuration=.3f;
         private bool deathStarted,terminalDeathPresentation;
         private PixelBurstWorld deathBurst;private bool deathBurstSuppressed,deadAtBind;
+        private void ClearDeathVisual(){deathBurst?.Clear();enemyView?.ClearGuardDefeat();}
         private void RenderDeathBurst(float elapsed,SpriteRenderer body)
         {
             float duration=Mathf.Min(.24f,deathFadeDuration);
-            if(deathBurstSuppressed||hiddenByBlindness||hiddenForBattle||body==null||duration<=0||elapsed>=duration){deathBurst?.Clear();return;}
+            if(deathBurstSuppressed||hiddenByBlindness||hiddenForBattle||body==null||duration<=0||elapsed>=duration){ClearDeathVisual();return;}
+            if(enemyView!=null&&enemyView.IsTrialGuard488){deathBurst?.Clear();enemyView.RenderGuardDefeat(elapsed/duration);return;}
             var bounds=DefensiveFieldVisual.GetBodyBounds(body);float side=Mathf.Max(.4f,Mathf.Max(bounds.size.x,bounds.size.y)*1.4f);
             deathBurst?.Burst(new Rect(bounds.center.x-side*.5f,bounds.center.y-side*.5f,side,side),elapsed/duration,ProvisionalPixelPattern.Tint(false),body);
         }
@@ -112,13 +114,13 @@ namespace Olca.Presentation.Field
             catch(System.OperationCanceledException){}
             finally
             {
-                if(this!=null&&version==deathVersion){deathBurst?.Clear();enemyView?.SetDeathPresentationActive(false);if(enemy!=null&&enemy.IsDead)gameObject.SetActive(false);}
+                if(this!=null&&version==deathVersion){ClearDeathVisual();enemyView?.SetDeathPresentationActive(false);if(enemy!=null&&enemy.IsDead)gameObject.SetActive(false);}
                 completion.TrySetResult();
             }
         }
         private void ResetDeathPresentation()
         {
-            deathBurst?.Clear();deathBurstSuppressed=false;
+            ClearDeathVisual();deathBurstSuppressed=false;
             deathVersion++;deathCts?.Cancel();deathCts?.Dispose();deathCts=null;
             if(preDeathColor.HasValue&&enemyView?.BodyRenderer!=null)enemyView.BodyRenderer.color=preDeathColor.Value;
             preDeathColor=null;
@@ -147,7 +149,7 @@ namespace Olca.Presentation.Field
         public void SetHiddenByBlindness(bool hidden)
         {
             hiddenByBlindness=hidden;
-            if(hidden){if(deathStarted)deathBurstSuppressed=true;deathBurst?.Clear();
+            if(hidden){if(deathStarted)deathBurstSuppressed=true;ClearDeathVisual();
                 foreach(var renderer in GetComponentsInChildren<Renderer>(true)){
                     if(!blindRendererStates.ContainsKey(renderer))blindRendererStates.Add(renderer,renderer.forceRenderingOff);
                     renderer.forceRenderingOff=true;
@@ -158,7 +160,7 @@ namespace Olca.Presentation.Field
             }
             damageNumberPool?.SetOwnerVisible(this,!hidden);
         }
-        private void OnDisable(){ResetArcherStep();ResetAttackWindup();deathBurst?.Clear();if(deathStarted)deathBurstSuppressed=true;UnsubscribeFeedback();pendingContactFeedback.Clear();SetHiddenByBlindness(false);}
+        private void OnDisable(){ResetArcherStep();ResetAttackWindup();ClearDeathVisual();if(deathStarted)deathBurstSuppressed=true;UnsubscribeFeedback();pendingContactFeedback.Clear();SetHiddenByBlindness(false);}
 
         private SpriteRenderer attackPoseBody;private Vector3 attackPosePosition,attackPoseScale;
         private void ResetAttackWindup()

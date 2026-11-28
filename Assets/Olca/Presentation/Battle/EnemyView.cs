@@ -28,24 +28,44 @@ namespace Olca.Presentation.Battle
         {
             if(archerAssets==null)archerAssets=Olca.Unity.GeneratedSpriteAssets.Acquire(this);
             float foot=gruntSprite!=null?Olca.Presentation.Effects.DefensiveFieldVisual.GetLocalBodyBounds(gruntSprite).min.y:0;
-            var frames=archerAssets.Get<Sprite[]>("OriginalGuard488_"+foot.ToString(System.Globalization.CultureInfo.InvariantCulture),b=>{
-                var result=new Sprite[4];for(int f=0;f<4;f++){
+            var frames=archerAssets.Get<Sprite[]>("OriginalGuard498_"+foot.ToString(System.Globalization.CultureInfo.InvariantCulture),b=>{
+                var result=new Sprite[6];for(int f=0;f<5;f++){
                     var texture=b.CreateTexture(256,256);texture.filterMode=FilterMode.Point;texture.wrapMode=TextureWrapMode.Clamp;var pixels=new Color32[256*256];
                     var ink=new Color32(38,34,33,255);var stone=new Color32(115,109,99,255);var edge=new Color32(196,179,146,255);var metal=new Color32(153,128,88,255);
                     void Rect(int x,int y,int w,int h,Color32 c){for(int py=System.Math.Max(0,y);py<System.Math.Min(256,y+h);py++)for(int px=System.Math.Max(0,x);px<System.Math.Min(256,x+w);px++)pixels[py*256+px]=c;}
                     Rect(76,24,44,24,ink);Rect(132,24,44,24,ink);Rect(84,28,28,12,stone);Rect(140,28,28,12,stone);Rect(88,44,72,80,ink);Rect(96,48,56,68,stone);Rect(104,112,48,52,ink);Rect(112,120,32,36,stone);Rect(112,132,36,8,ink);Rect(120,136,20,4,edge);Rect(96,92,56,8,metal);
-                    int shieldY=f==0?48:f==1?32:24,shieldH=f==0?100:60;Rect(140,shieldY,56,shieldH,ink);Rect(148,shieldY+8,40,shieldH-16,metal);Rect(152,shieldY+12,8,shieldH-24,edge);Rect(168,shieldY+shieldH/2,12,12,ink);
-                    if(f==1){Rect(164,116,16,76,ink);Rect(168,124,8,60,edge);Rect(152,116,40,8,metal);}else if(f==2){Rect(180,76,60,16,ink);Rect(184,80,52,8,edge);}else{Rect(76,56,12,56,ink);Rect(80,64,4,44,edge);}
+                    if(f<4){int shieldY=f==0?48:f==1?32:24,shieldH=f==0?100:60;Rect(140,shieldY,56,shieldH,ink);Rect(148,shieldY+8,40,shieldH-16,metal);Rect(152,shieldY+12,8,shieldH-24,edge);Rect(168,shieldY+shieldH/2,12,12,ink);}
+                    if(f==1){Rect(164,116,16,76,ink);Rect(168,124,8,60,edge);Rect(152,116,40,8,metal);}else if(f==2){Rect(180,76,60,16,ink);Rect(184,80,52,8,edge);}else if(f<4){Rect(76,56,12,56,ink);Rect(80,64,4,44,edge);}
                     texture.SetPixels32(pixels);texture.Apply(false,false);result[f]=b.CreateSprite(texture,new Rect(0,0,256,256),new Vector2(.5f,(24-foot*100)/256),100);result[f].name="original_guard488_"+f;
-                }return result;
-            });return frames[Mathf.Clamp(pose,0,3)];
+                }result[5]=b.CreateSprite(result[0].texture,new Rect(140,48,56,100),Vector2.one*.5f,100);return result;
+            });return frames[Mathf.Clamp(pose,0,5)];
         }
         private int guardFacing488=-1;
         private static Bounds GuardLocalBounds488(Sprite s)=>new Bounds(new Vector3((158-s.pivot.x)/s.pixelsPerUnit,(108-s.pivot.y)/s.pixelsPerUnit,0),new Vector3(164/s.pixelsPerUnit,168/s.pixelsPerUnit,0));
         public void RenderTrialGuard488(bool warning,int recovery,int facing)
         {
-            if(!IsTrialGuard488)return;var body=EnsureAttackPoseBody();if(body==null)return;body.sprite=GuardSprite488(enemy.Guard.IsActive?0:warning?1:recovery>=0&&recovery<6?2:3);if((warning||recovery<0)&&facing!=0)guardFacing488=System.Math.Sign(facing);body.flipX=guardFacing488<0;
+            if(!IsTrialGuard488||enemy.IsDead)return;var body=EnsureAttackPoseBody();if(body==null)return;body.sprite=GuardSprite488(enemy.Guard.IsActive?0:warning?1:recovery>=0&&recovery<6?2:3);if((warning||recovery<0)&&facing!=0)guardFacing488=System.Math.Sign(facing);body.flipX=guardFacing488<0;
         }
+        private SpriteRenderer fallenShield498;
+        /// <summary>死亡通知後だけ盾を手放す。時計は既存の撃破フェードが所有する。</summary>
+        public void RenderGuardDefeat(float progress)
+        {
+            if(!IsTrialGuard488||!enemy.IsDead||progress<0||progress>=1||enemyImage==null||enemyImage.forceRenderingOff){ClearGuardDefeat();return;}
+            var body=enemyImage;var original=GuardSprite488(0);
+            if(fallenShield498==null){
+                var obj=new GameObject("FallenGuardShield498",typeof(SpriteRenderer));obj.transform.SetParent(body.transform,false);
+                fallenShield498=obj.GetComponent<SpriteRenderer>();
+                fallenShield498.sprite=GuardSprite488(5);
+            }
+            body.sprite=GuardSprite488(4);
+            float sign=body.flipX?-1:1,p=Mathf.Clamp01(progress);
+            fallenShield498.flipX=body.flipX;fallenShield498.sortingLayerID=body.sortingLayerID;fallenShield498.sortingOrder=body.sortingOrder+1;
+            // 元の盾中心から落下し、足元より下へ沈めずに倒す。攻撃の輪や火花は足さない。
+            fallenShield498.transform.localPosition=new Vector3(sign*(.4f+.25f*p),(98-original.pivot.y)/100f-.42f*p*p,-.01f);
+            fallenShield498.transform.localRotation=Quaternion.Euler(0,0,sign*78*p);
+            fallenShield498.color=new Color(1,1,1,1-p*p);fallenShield498.gameObject.SetActive(true);
+        }
+        public void ClearGuardDefeat(){if(fallenShield498!=null)fallenShield498.gameObject.SetActive(false);}
         public bool IsTrialMortar473=>Olca.Core.Logic.Battle.DungeonReaimCannon473.Matches(enemy);
         private int mortarFacing473=-1;
         // 自作の石/真鍮砲台。右向き256キャンバス、足元24px、最近傍。既存キャラ絵は使用しない。
@@ -357,7 +377,7 @@ namespace Olca.Presentation.Battle
         }
         private void RegisterGauge(){var list=IsBossGauge?bossGauges:normalGauges;if(!list.Contains(this))list.Add(this);}
         private void OnEnable(){if(hpVisible)RegisterGauge();}
-        private void OnDisable(){ClearRecoveryHint();if(bodyLink!=null)bodyLink.enabled=false;guardVisual?.Clear();paralysisVisual?.Clear();defensiveField?.Clear();HideStatusIcons();bossGauges.Remove(this);normalGauges.Remove(this);}
+        private void OnDisable(){ClearRecoveryHint();ClearGuardDefeat();if(bodyLink!=null)bodyLink.enabled=false;guardVisual?.Clear();paralysisVisual?.Clear();defensiveField?.Clear();HideStatusIcons();bossGauges.Remove(this);normalGauges.Remove(this);}
         private void LateUpdate(){if(hpVisible)RefreshGauges();RefreshDefensiveField();RefreshConditionVisuals();}
         private void OnDestroy(){archerAssets?.Dispose();archerAssets=null;guardVisual?.Dispose();paralysisVisual?.Dispose();defensiveField?.Dispose();HideStatusIcons();bossGauges.Remove(this);normalGauges.Remove(this);if(gaugeMaterial!=null){if(UnityEngine.Application.isPlaying)Destroy(gaugeMaterial);else DestroyImmediate(gaugeMaterial);}}
 
@@ -402,7 +422,7 @@ namespace Olca.Presentation.Battle
 
         public void Initialize(Enemy enemy)
         {
-            ClearRecoveryHint();
+            ClearRecoveryHint();ClearGuardDefeat();
             if(flyOriginKnown455&&enemyImage!=null)enemyImage.transform.localPosition=flyOrigin455;flyOriginKnown455=false;
             guardVisual?.Clear(); paralysisVisual?.Clear(); defensiveField?.Clear();
             this.enemy = enemy;archerWindup=false;archerReleaseAt=-1000;displayedEnemyName=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(enemy.Name);
