@@ -580,11 +580,52 @@ namespace Olca.Core.Logic.Battle
             public PairEnemyProvider447(IEnemyAIProvider fallback){this.fallback=fallback;}
             public EnemyAIRegistration Create(Enemy enemy,Olca.Core.Logic.CardEffects.ICardDatabase cards)
             {
+                if(DungeonSlimePulse503.Matches(enemy))return DungeonSlimePulse503.Pattern();
                 if(DungeonGuard488.Matches(enemy))return DungeonGuard488.Pattern();
                 if(DungeonReaimCannon473.Matches(enemy))return new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonReaimCannon473()},EnemyPatternEndMode.Loop)},0);
                 if(enemy?.EnemyId==DungeonMixedPriority462.FrontId)return DungeonMixedPriority462.IsFront(enemy)?DungeonMixedPriority462.FrontPattern():null;
                 return DungeonFlyingDive455.Matches(enemy)?new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonFlyingDive455()},EnemyPatternEndMode.Loop)},0):(DungeonStepArcherAction.IsPairTrialBoss(enemy)||DungeonMixedPriority462.IsRear(enemy))?new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonStepArcherAction()},EnemyPatternEndMode.Loop)},0):fallback.Create(enemy,cards);
             }
         }
+    }
+}
+
+namespace Olca.Core.Logic.Battle
+{
+    /// <summary>任意出撃専用。自分を中心に固定した地面範囲へ一度だけ着地衝撃を出す。全値は試用。</summary>
+    public sealed class DungeonSlimePulse503 : IContinuingEnemyAIAction,IEnemyAttackPreviewSource,IEnemyRecoveryPreviewSource
+    {
+        public const string DefinitionId="trial-dungeon-slime-ground-pulse-v1",BossName="ボディプレス スライム（カリ）";
+        public const int Radius=2,WarningFrames=60,RecoveryFrames=90,MaximumHp=60,Damage=10;
+        public static bool Matches(Enemy e)=>e!=null&&e.EnemyId=="boss"&&e.Name==BossName&&e.MaxHp==MaximumHp&&e.Element==ElementType.None&&!e.IsSummoned;
+        private CancellationTokenSource cancellation;private FrameTask task;private AIContext active;private object owner;private Vector2Int center;private long started,landed=-1;private bool positioned;
+        private static bool Ready(AIContext c)=>c.Battle!=null&&c.Field!=null&&!c.Battle.IsGameOver&&c.Self!=null&&c.Player!=null&&!c.Self.IsDead&&!c.Player.IsDead&&!c.Self.IsStunned&&!c.Self.IsParalyzed&&!c.Self.IsStaggered&&!c.Self.IsInTemporaryMove&&c.HasVisiblePlayer;
+        public bool IsRunning{get{Observe();return cancellation!=null&&task.Status==FrameTaskStatus.Pending;}}
+        public bool CanExecute(AIContext c)=>Ready(c)&&!IsRunning;
+        public void Execute(AIContext c)
+        {
+            if(!CanExecute(c))return;
+            // 開始時に既存の合法移動を一度だけ使う。以後は踏み込み直さず、端の退避場所を追い潰さない。
+            if(!positioned){var step=new EnemyMovementAction(EnemyMovementKind.KeepDistance,0,2,2);if(step.CanExecute(c))step.Execute(c);positioned=true;}
+            active=c;center=c.Self.GridPosition;started=c.Battle.ActionPresentationTimeUnits;landed=-1;owner=new object();cancellation=new CancellationTokenSource();
+            var tiles=new System.Collections.Generic.List<Vector2Int>();for(int dx=-Radius;dx<=Radius;dx++){var tile=new Vector2Int(center.X+dx,center.Y);if(c.Field.IsInBounds(tile)&&!c.Field.IsHole(tile))tiles.Add(tile);}
+            c.Battle.SetEnemyAttackTelegraph(owner,tiles);task=Run(c,tiles.ToArray(),owner,cancellation.Token);Observe();
+        }
+        private async FrameTask Run(AIContext c,Vector2Int[] locked,object ticket,CancellationToken token)
+        {
+            try{
+                await c.Battle.WaitForActionFramesAsync(WarningFrames,token);token.ThrowIfCancellationRequested();if(!Ready(c))return;
+                // 追尾/移動はせず、最初に予告した地面へ一度だけ。穴に変化したマスは地面攻撃しない。
+                if(locked.Contains(c.Player.GridPosition)&&!c.Field.IsHole(c.Player.GridPosition)&&c.Player.TryTakeDamage(Damage)&&!c.Player.IsDead)c.Player.SetInvincible(c.Battle.DefaultHitInvincibilityMs);
+                c.Battle.ClearEnemyAttackTelegraph(ticket);landed=c.Battle.ActionPresentationTimeUnits;await c.Battle.WaitForActionFramesAsync(RecoveryFrames,token);
+            }finally{c.Battle.ClearEnemyAttackTelegraph(ticket);if(ReferenceEquals(owner,ticket))owner=null;}
+        }
+        private void Observe(){if(cancellation==null||task.Status==FrameTaskStatus.Pending)return;if(task.Status!=FrameTaskStatus.Canceled)task.GetAwaiter().GetResult();cancellation.Dispose();cancellation=null;}
+        public void Tick(int ms,AIContext c,bool logicalFrame)=>Observe();
+        public bool TryGetAttackPreview(out EnemyAttackPreview preview){preview=default;if(cancellation==null||task.Status!=FrameTaskStatus.Pending||landed>=0)return false;preview=new EnemyAttackPreview(center,(int)Math.Min(WarningFrames,Math.Max(0,(active.Battle.ActionPresentationTimeUnits-started)/50)),WarningFrames);return true;}
+        public bool TryGetRecoveryPreview(out int elapsedFrames,out int totalFrames){elapsedFrames=totalFrames=0;if(cancellation==null||task.Status!=FrameTaskStatus.Pending||landed<0||!Ready(active))return false;long age=(active.Battle.ActionPresentationTimeUnits-landed)/50;if(age<0||age>=RecoveryFrames)return false;elapsedFrames=(int)age;totalFrames=RecoveryFrames;return true;}
+        public void Cancel(AIContext c){var source=cancellation;var ticket=owner;cancellation=null;owner=null;landed=-1;if(source==null)return;try{source.Cancel();}finally{source.Dispose();active.Battle?.ClearEnemyAttackTelegraph(ticket);}if(task.Status==FrameTaskStatus.Faulted)task.GetAwaiter().GetResult();}
+        public int GetCooldownMs()=>750;public float GetCooldown()=>.75f;
+        public static EnemyAIRegistration Pattern()=>new EnemyAIRegistration(new[]{new EnemyActionPattern(0,new IEnemyAIAction[]{new DungeonSlimePulse503()},EnemyPatternEndMode.Loop)},0);
     }
 }

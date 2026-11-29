@@ -22,6 +22,7 @@ namespace Olca.Presentation.Battle
         private long archerReleaseAt=-1000,archerExpectedRelease;
         public bool IsTrialArcher=>Olca.Core.Logic.Battle.DungeonTrialArrowAction.IsArcherEnemyId(enemy?.EnemyId)||Olca.Core.Logic.Battle.DungeonStepArcherAction.IsPairTrialBoss(enemy)||Olca.Core.Logic.Battle.DungeonMixedPriority462.IsRear(enemy);
         public bool IsStepArcher=>enemy?.EnemyId==Olca.Core.Logic.Battle.DungeonStepArcherAction.EnemyId||Olca.Core.Logic.Battle.DungeonStepArcherAction.IsPairTrialBoss(enemy)||Olca.Core.Logic.Battle.DungeonMixedPriority462.IsRear(enemy);
+        public bool IsTrialSlime503=>Olca.Core.Logic.Battle.DungeonSlimePulse503.Matches(enemy);
         public bool IsTrialGuard488=>Olca.Core.Logic.Battle.DungeonGuard488.Matches(enemy);
         // 自作の石の盾兵。256透過、最近傍。盾の高さと刃の姿勢で防御/振りかぶり/隙を分ける。
         private Sprite GuardSprite488(int pose)
@@ -433,7 +434,7 @@ namespace Olca.Presentation.Battle
             if(IsBossGauge&&enemyNameText!=null&&enemyImage!=null&&enemyImage.sprite!=null){
                 var body=GaugeBodyBounds();
                 var label=enemyNameText.GetComponent<Renderer>();float height=label==null ? .15f : Mathf.Max(.15f,label.bounds.size.y);
-                var position=enemyNameText.transform.position;position.x=body.center.x;position.y=body.max.y+body.size.y*.175f+height;enemyNameText.transform.position=position;
+                var position=enemyNameText.transform.position;position.x=body.center.x;position.y=body.max.y+body.size.y*.175f+height+(IsTrialSlime503?.8f:0);enemyNameText.transform.position=position;
             }
             if(enemyNameText!=null){nameLocalPosition=enemyNameText.transform.localPosition;namePositionCached=true;}
             if(hpText!=null){hpLocalPosition=hpText.transform.localPosition;hpLocalScale=hpText.transform.localScale;}
@@ -454,7 +455,7 @@ namespace Olca.Presentation.Battle
         /// <summary>既存の敵IDに対応する仮素材を表示する。戦闘データは変更しない。</summary>
         private void ApplyAppearance()
         {
-            var sprite = IsTrialGuard488 ? GuardSprite488(0) : IsTrialMortar473 ? MortarSprite473(0) : IsTrialFlying455 ? FlyingSprite455(Olca.Core.Logic.Integration.OutsideFlyingPhase454.Hover) : IsTrialArcher ? ArcherSprite(0) : enemy.EnemyId == "boss" ? bossSprite : gruntSprite;
+            var sprite = IsTrialSlime503 ? gruntSprite : IsTrialGuard488 ? GuardSprite488(0) : IsTrialMortar473 ? MortarSprite473(0) : IsTrialFlying455 ? FlyingSprite455(Olca.Core.Logic.Integration.OutsideFlyingPhase454.Hover) : IsTrialArcher ? ArcherSprite(0) : enemy.EnemyId == "boss" ? bossSprite : gruntSprite;
             if (enemyImage == null || sprite == null) return;
 
             enemyImage.sprite = sprite;

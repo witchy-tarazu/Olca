@@ -106,6 +106,14 @@ namespace Olca.Application.Management
             return FloorSequenceDefinitions.WithSharedCardCatalog(TrialCrossfireRoute477,"trial-dungeon-cannon-front-choice-v1",new[]{new DungeonConfig("trial-dungeon-cannon-front-choice-floor-v1","シヨウ ニレン・ゼンエイ（カリ）",8,cells)},catalog);
         }
         // 既存出撃一覧の任意一枠。旧map/route/報酬/保存定義を置換しない。
+        // 新しい任意出撃だけ。通常の保存/費用/帰還を使い、旧ルート定義を上書きしない。
+        public const string TrialSlimePulseRoute503="trial-dungeon-slime-ground-pulse-route-v1";
+        public static FloorSequenceDefinitions CreateTrialSlimePulse503(CheckpointDefinitions catalog,SimpleCardFactory cards,EnemyPoiseDefinition normal)
+        {
+            if(catalog==null||cards==null)throw new ArgumentNullException();var cells=new List<MapCell>();
+            for(int i=0;i<8;i++)cells.Add(i==3?new MapCell(i,new Enemy("boss",DungeonSlimePulse503.BossName,DungeonSlimePulse503.MaximumHp,ElementType.None,new Vector2Int(i,0),poiseDefinition:normal)):new MapCell(i));
+            return FloorSequenceDefinitions.WithSharedCardCatalog(TrialSlimePulseRoute503,DungeonSlimePulse503.DefinitionId,new[]{new DungeonConfig("trial-dungeon-slime-ground-pulse-floor-v1","シヨウ スライム・ハンイ（カリ）",8,cells)},catalog);
+        }
         public const string TrialGuardRoute488="trial-dungeon-guard-opening-route-v1";
         public static FloorSequenceDefinitions CreateTrialGuard488(CheckpointDefinitions catalog,SimpleCardFactory cards,EnemyPoiseDefinition normal)
         {

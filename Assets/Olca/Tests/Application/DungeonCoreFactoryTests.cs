@@ -971,3 +971,70 @@ namespace Olca.Tests.Application { public sealed class DungeonGuard488ArtTests {
  enemy.Guard.Clear();view.RenderTrialGuard488(true,-1,-1);Assert.AreEqual("original_guard488_1",body.sprite.name);view.RenderTrialGuard488(false,0,1);Assert.AreEqual("original_guard488_2",body.sprite.name);Assert.IsTrue(body.flipX);view.RenderTrialGuard488(false,10,1);Assert.AreEqual("original_guard488_3",body.sprite.name);Assert.IsTrue(body.flipX);Assert.AreEqual(pivot,body.sprite.pivot);Assert.AreEqual(position,body.transform.localPosition);var bounds=(UnityEngine.Bounds)typeof(Olca.Presentation.Battle.EnemyView).GetMethod("GaugeBodyBounds",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(0,bounds.min.y,.001);
  }finally{UnityEngine.Object.DestroyImmediate(go);}}
 } }
+
+namespace Olca.Tests.Application
+{
+    public sealed class DungeonSlime503Tests
+    {
+        private static void Frames(BattleSystem b,int count){for(int i=0;i<count;i++)b.TickFrame(17);}
+        private static BattleSystem Start(out PlayerCharacter p,out Enemy e,bool hole=false)
+        {
+            p=new PlayerCharacter(100,new Vector2Int(1,0));p.TerrainState.IsFloating=hole;e=new Enemy("boss",DungeonSlimePulse503.BossName,60,ElementType.None,new Vector2Int(4,0));
+            var b=new BattleSystem(p,new System.Collections.Generic.List<Enemy>{e},new Deck(),customGaugeSpeed:0,randomProvider:new SeededBattleRandom(7),enemyAIProvider:DungeonOptionalEnemyDefinitions.CreateEnemyAI(),initialPermanentHoles:hole?new[]{new Vector2Int(2,0)}:null);
+            for(int i=0;i<10&&!b.TryGetEnemyAttackPreview(e,out _,out _,out _);i++)b.TickFrame(17);
+            Assert.IsTrue(b.TryGetEnemyAttackPreview(e,out _,out var age,out _));Assert.AreEqual(0,age);return b;
+        }
+        [TestCase(0,100)][TestCase(1,90)][TestCase(2,90)][TestCase(4,90)][TestCase(5,90)]
+        public void 地面503は自分中心の複数マスを固定し範囲内の横移動では避けられない(int destination,int hp)
+        {
+            var b=Start(out var p,out var e);Assert.AreEqual(3,e.GridPosition.X);CollectionAssert.AreEquivalent(Enumerable.Range(1,5).Select(x=>new Vector2Int(x,0)),b.EnemyAttackTiles);
+            p.MoveTo(new Vector2Int(destination,0));Frames(b,59);Assert.AreEqual(100,p.CurrentHp);CollectionAssert.AreEquivalent(Enumerable.Range(1,5).Select(x=>new Vector2Int(x,0)),b.EnemyAttackTiles);
+            Frames(b,1);Assert.AreEqual(hp,p.CurrentHp);Assert.AreEqual(3,e.GridPosition.X);Assert.IsEmpty(b.EnemyAttackTiles);Assert.IsTrue(b.TryGetEnemyRecoveryPreview(e,out var age,out var total));Assert.AreEqual(0,age);Assert.AreEqual(90,total);
+            Frames(b,89);Assert.AreEqual(hp,p.CurrentHp);Assert.IsTrue(b.TryGetEnemyRecoveryPreview(e,out age,out _));Assert.AreEqual(89,age);Frames(b,1);Assert.IsFalse(b.TryGetEnemyRecoveryPreview(e,out _,out _));
+        }
+        [TestCase(BattlePauseReason.User)][TestCase(BattlePauseReason.CustomScreen)]
+        public void 地面503の予告と着地後は停止し読取で進まない(BattlePauseReason reason)
+        {
+            var b=Start(out var p,out var e);Frames(b,17);Assert.IsTrue(b.TryGetEnemyAttackPreview(e,out var tile,out var age,out _));b.Pause(reason);Frames(b,120);Assert.IsTrue(b.TryGetEnemyAttackPreview(e,out var same,out var frozen,out _));Assert.AreEqual(tile,same);Assert.AreEqual(age,frozen);Assert.AreEqual(100,p.CurrentHp);b.Resume(reason);p.MoveTo(new Vector2Int(0,0));Frames(b,60-age);Assert.IsTrue(b.TryGetEnemyRecoveryPreview(e,out age,out _));b.Pause(reason);Frames(b,120);Assert.IsTrue(b.TryGetEnemyRecoveryPreview(e,out frozen,out _));Assert.AreEqual(age,frozen);
+        }
+        [Test]
+        public void 地面503は退避後に既存ソードで反撃し初期60を30に減らす()
+        {
+            var b=Start(out var p,out var e);p.MoveTo(new Vector2Int(0,0));Frames(b,60);p.MoveTo(new Vector2Int(2,0));var sword=new SimpleCardFactory().CreateById(SimpleCardFactory.Sword);b.CardUsage.EnqueueCards(new System.Collections.Generic.List<Card>{sword});Assert.IsTrue(b.UseCurrentCard());Frames(b,45);Assert.AreEqual(30,e.CurrentHp);Assert.AreEqual(100,p.CurrentHp);
+        }
+        [Test]
+        public void 地面503の中断死亡は他所有者の同じ予告を消さず一度も発動しない()
+        {
+            var b=Start(out var p,out var e);var tile=new Vector2Int(1,0);var other=new object();typeof(BattleSystem).GetMethod("SetEnemyAttackTelegraph",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(b,new object[]{other,new[]{tile}});e.ApplyStun(10000);Frames(b,70);CollectionAssert.AreEquivalent(new[]{tile},b.EnemyAttackTiles);Assert.AreEqual(100,p.CurrentHp);typeof(BattleSystem).GetMethod("ClearEnemyAttackTelegraph",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(b,new object[]{other});Assert.IsEmpty(b.EnemyAttackTiles);e.TakeDamage(1000,ElementType.None);Frames(b,1);Assert.AreEqual(100,p.CurrentHp);
+        }
+        [Test]
+        public void 地面503は穴のマスを予告せず既存浮遊で穴上にいる相手へ地面攻撃しない()
+        {
+            var b=Start(out var p,out var e,true);Assert.IsTrue(b.Field.IsHole(new Vector2Int(2,0)));Assert.IsFalse(b.EnemyAttackTiles.Contains(new Vector2Int(2,0)));p.MoveTo(new Vector2Int(2,0));Frames(b,60);Assert.AreEqual(100,p.CurrentHp);Assert.IsEmpty(b.EnemyAttackTiles);
+        }
+        [Test]
+        public void 地面503は次の周期でも端の退避場所へ追い詰めず同じ固定範囲を使う()
+        {
+            var b=Start(out var p,out var e);p.MoveTo(new Vector2Int(0,0));Frames(b,250);Assert.AreEqual(100,p.CurrentHp);Assert.AreEqual(3,e.GridPosition.X);Assert.IsTrue(b.TryGetEnemyAttackPreview(e,out var tile,out _,out _));Assert.AreEqual(new Vector2Int(3,0),tile);CollectionAssert.AreEquivalent(Enumerable.Range(1,5).Select(x=>new Vector2Int(x,0)),b.EnemyAttackTiles);
+        }
+        [Test]
+        public void 地面503の共通スライム絵と足元は維持し名札だけ小跳躍より上へ置く()
+        {
+            var root=new UnityEngine.GameObject("Pulse503View");var tex=new UnityEngine.Texture2D(256,256);var sprite=UnityEngine.Sprite.Create(tex,new UnityEngine.Rect(0,0,256,256),UnityEngine.Vector2.one*.5f,100);
+            try{var body=root.AddComponent<UnityEngine.SpriteRenderer>();var view=root.AddComponent<Olca.Presentation.Battle.EnemyView>();var name=new UnityEngine.GameObject("Name",typeof(UnityEngine.TextMesh));name.transform.SetParent(root.transform,false);var text=name.GetComponent<UnityEngine.TextMesh>();var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                typeof(Olca.Presentation.Battle.EnemyView).GetField("enemyImage",flags).SetValue(view,body);typeof(Olca.Presentation.Battle.EnemyView).GetField("enemyNameText",flags).SetValue(view,text);typeof(Olca.Presentation.Battle.EnemyView).GetField("gruntSprite",flags).SetValue(view,sprite);typeof(Olca.Presentation.Battle.EnemyView).GetField("bossSprite",flags).SetValue(view,sprite);
+                view.Initialize(new Enemy("boss",DungeonSlimePulse503.BossName,60,ElementType.None,new Vector2Int(4,0)));Assert.AreSame(sprite,body.sprite);Assert.IsTrue(view.IsTrialSlime503);var position=body.transform.position;var scale=body.transform.localScale;float raised=text.transform.position.y;
+                view.Initialize(new Enemy("boss","ボス",60,ElementType.None,new Vector2Int(4,0)));Assert.IsFalse(view.IsTrialSlime503);Assert.AreEqual(position,body.transform.position);Assert.AreEqual(scale,body.transform.localScale);Assert.AreSame(sprite,body.sprite);Assert.AreEqual(.8f,raised-text.transform.position.y,.0001f);
+            }finally{UnityEngine.Object.DestroyImmediate(root);UnityEngine.Object.DestroyImmediate(sprite);UnityEngine.Object.DestroyImmediate(tex);}
+        }
+        [Test]
+        public void 地面503の独立出撃は通常保存復元と共有登録を使い旧ルートを保持する()
+        {
+            var cards=new SimpleCardFactory();var normal=new EnemyPoiseDefinition(30,18,180);var legacy=DungeonCheckpointSession.CreateDefault(DungeonConfig.CreateTestDungeon(20,30,19),cards.CreateStarterDeck()).Definitions;
+            var old=DungeonCoreFactory.CreateTrialGuard488(legacy,cards,normal).RouteHash;var route=DungeonCoreFactory.CreateTrialSlimePulse503(legacy,cards,normal);Assert.AreEqual(DungeonCoreFactory.TrialSlimePulseRoute503,route.RouteId);var map=route.CreateInitialMap(0);map.ValidateFinalFloorForDeparture();Assert.AreEqual(1,map.MapCells.Count(c=>c.Enemy!=null));Assert.IsTrue(DungeonSlimePulse503.Matches(map.MapCells[3].Enemy));Assert.AreEqual(old,DungeonCoreFactory.CreateTrialGuard488(legacy,cards,normal).RouteHash);
+            Assert.IsFalse(DungeonSlimePulse503.Matches(new Enemy("boss","ボス",60,ElementType.None,new Vector2Int(4,0))));Assert.IsFalse(DungeonSlimePulse503.Matches(new Enemy("boss",DungeonSlimePulse503.BossName,61,ElementType.None,new Vector2Int(4,0))));
+            var cp=route.CreateDepartureSession();var factory=new DungeonCoreFactory(new SeededBattleRandom(7),new UnityLogger(),()=>cards,enemies:DungeonOptionalEnemyDefinitions.CreateEnemyAI());factory.CreatePreview(map,new PlayerCharacter(100),cards.CreateStarterDeck(),cp);Assert.IsTrue(CheckpointCodec.TryRestore(cp.Store.Read(),cp.Definitions,out var restored,out var error),error);Assert.IsTrue(DungeonSlimePulse503.Matches(restored.Map.MapCells[3].Enemy));
+            var root=new UnityEngine.GameObject("Pulse503Entry");root.SetActive(false);try{var controller=root.AddComponent<Olca.Application.Dungeon.DungeonBattleController>();controller.ConfigureDungeonSelection(new[]{DungeonCoreFactory.CreateTrialGuard488(legacy,cards,normal),route});Assert.IsTrue((bool)typeof(Olca.Application.Dungeon.DungeonBattleController).GetMethod("DungeonUnlocked",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(controller,new object[]{1}));}finally{UnityEngine.Object.DestroyImmediate(root);}
+        }
+    }
+}

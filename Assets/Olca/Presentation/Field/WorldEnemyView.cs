@@ -171,6 +171,16 @@ namespace Olca.Presentation.Field
         /// <summary>読取済みの論理前隙だけを描く。時計/Root/grid/HP文字は変更しない。既存絵の仮屈伸。</summary>
         public void SetAttackWindup(bool active,int elapsedFrames=0,int totalFrames=0,long logicalUnits=0,int recoveryElapsed=-1,int recoveryTotal=0,int? playerColumn455=null,int? lockedTargetColumn473=null)
         {
+            if(enemyView?.IsTrialSlime503==true){
+                ResetAttackWindup();if(enemy==null||enemy.IsDead||deathStarted||hitReactionRunning||hiddenByBlindness||hiddenForBattle||!isActiveAndEnabled)return;
+                var body503=enemyView.EnsureAttackPoseBody();if(body503==null)return;
+                if(attackPoseBody!=body503){attackPoseBody=body503;attackPosePosition=body503.transform.localPosition;attackPoseScale=body503.transform.localScale;}
+                float sx=1,sy=1,rise=0;
+                if(active){float t=Mathf.Clamp01(elapsedFrames/60f);if(t<.5f){sx=1+t*.6f;sy=1-t*.6f;}else{float hop=(t-.5f)*2;sx=.86f;sy=1.15f;rise=Mathf.Sin(hop*Mathf.PI)*.7f;}}
+                else if(recoveryElapsed>=0){float t=Mathf.Clamp01(recoveryElapsed/18f);sx=Mathf.Lerp(1.35f,1,t);sy=Mathf.Lerp(.65f,1,t);}
+                var scale503=Vector3.Scale(attackPoseScale,new Vector3(sx,sy,1));var bounds503=DefensiveFieldVisual.GetLocalBodyBounds(body503.sprite);float foot503=body503.flipY?-bounds503.max.y:bounds503.min.y;
+                body503.transform.localScale=scale503;body503.transform.localPosition=attackPosePosition+new Vector3(0,(attackPoseScale.y-scale503.y)*foot503+rise,0);return;
+            }
             if(enemyView?.IsTrialGuard488==true){ResetAttackWindup();int? column=active?lockedTargetColumn473:playerColumn455;if(!hitReactionRunning)enemyView.RenderTrialGuard488(active,isActiveAndEnabled&&!hiddenForBattle&&!hiddenByBlindness&&!deathStarted?recoveryElapsed:-1,column.HasValue?System.Math.Sign(column.Value-enemy.GridPosition.X):-1);return;}
             if(enemyView?.IsTrialMortar473==true){
                 ResetAttackWindup();
