@@ -73,6 +73,20 @@ namespace Olca.Core.Logic.Integration
             next.AddRange(deck.DrawCards(1,random));if(!gauge.TrySpend(cost))throw new InvalidOperationException("消費境界でゲージが変更されました");
             Hand=next.AsReadOnly();HandRevision=revision;consumed=expected;return true;
         }
+        /// <summary>未使用手札だけを山札へ戻す。使用済み個体と保存形式は維持する。</summary>
+        internal bool TryRedraw(long expectedRevision,OutsideCardGauge gauge,int cost)
+        {
+            if(gauge==null||cost<=0)throw new ArgumentOutOfRangeException(nameof(cost));
+            if(!(random is Olca.Core.Logic.Battle.SeededBattleRandom)||expectedRevision!=HandRevision||HandRevision==long.MaxValue||Hand.Count==0||gauge.CurrentUnits<(long)cost*OutsideCardGauge.UnitsPerPoint||deck.CaptureReturnedDraws().Length!=0)return false;
+            var used=deck.CaptureDrawn().Where(c=>!Hand.Contains(c)).ToArray();
+            var order=deck.GetAllCards().ToArray();var available=order.Where(c=>!used.Contains(c)).ToArray();
+            // 使用済みの位置を保持し、戻した手札を含む未使用個体だけを通常RNGでシャッフルする。
+            for(int i=available.Length-1;i>0;i--){int j=random.Range(0,i+1);var c=available[i];available[i]=available[j];available[j]=c;}
+            int next=0;for(int i=0;i<order.Length;i++)if(!used.Contains(order[i]))order[i]=available[next++];
+            deck.RestoreCheckpointOrder(order,used);var hand=deck.DrawCards(3,random).AsReadOnly();
+            if(!gauge.TrySpend(cost))throw new InvalidOperationException("引き直しの消費境界でゲージが変更されました");
+            Hand=hand;SelectedIndex=0;HandRevision++;return true;
+        }
         internal int IndexOf(Card card)=>deck.GetAllCards().ToList().FindIndex(c=>ReferenceEquals(c,card));
         internal Card ActionCard(int index)=>deck.GetAllCards()[index];
         public int RemainingCount=>deck.RemainingCount;
@@ -1757,6 +1771,15 @@ namespace Olca.Core.Logic.Integration
                 if(!t.TryConfigureTraversal(p.DoubleJumpUnlocked?cover.WithDoubleJump(cover.Id):cover))throw new InvalidOperationException("森の遮蔽を配置できませんでした");
                 t.trialTarget=t.CreatePairTarget445();t.goblinTrial.DefinitionId=ForestDefinition460+"-goblin";return t;
             }catch{t.Dispose();throw;}
+        }
+        // 調整可能な試用仮値。通常探索の入力・永続保存への接続は行わない。
+        public const int TrialRedrawCost502=30;
+        public bool CanRedrawTrialHand502=>PairStage445>0&&!IsForest460&&!IsFlyingTrial454&&!PairCompleted445&&CanPerformAttack&&Core.IsGrounded&&!Core.IsDashing&&!IsCharging&&PendingAttack==Olca.Core.Logic.Battle.AttackReservationKind.None&&Cards?.Hand.Count>0&&initialShots.Count==0&&bombs.Count==0&&bombBlasts.Count==0;
+        public bool TryRedrawTrialHand502(OutsideExplorationCards expected,long revision,int cost=TrialRedrawCost502)
+        {
+            if(!CanRedrawTrialHand502||!ReferenceEquals(expected,Cards))return false;
+            if(!Cards.TryRedraw(revision,Core.CardGauge,cost))return false;
+            CardUseMessage="ヒキナオシ / ゲージ -"+cost+"（カリ）";return true;
         }
         public int PairStage445 {get;private set;}
         public int PairHandVariant445 {get;private set;}

@@ -115,6 +115,9 @@ namespace Olca.Application.Management
         public void SetCovered(bool covered){runtime?.SetCovered(this,covered);if(View!=null)View.SetCovered(covered);}
         public void ResumeDirectionAfterExplicitPause(){if(IsOpen)runtime?.ResumeDirectionAfterExplicitPause(this);}
         public void CancelDirectionResume()=>runtime?.CancelDirectionResume(this);
+        public bool CanRedrawTrialHand502=>IsOpen&&runtime?.CanQueueTrialRedraw502(this,Olca.Core.Logic.Integration.OutsideExplorationSession.TrialRedrawCost502)==true;
+        public void RequestTrialRedraw502(){if(IsOpen)runtime?.QueueTrialRedraw502(this,Olca.Core.Logic.Integration.OutsideExplorationSession.TrialRedrawCost502);}
+
         public void Pump(bool active){runtime?.Pump(this,active&&IsOpen&&View.CanPlay);if(View!=null)View.Render();}
         public void Dispose(){if(disposed)return;disposed=true;runtime?.Detach(this);layer.UnregisterOwner(registrationOwner);Context=null;View=null;allowed=null;restoreAllowed=null;returned=null;paused=null;icon=null;}
     }

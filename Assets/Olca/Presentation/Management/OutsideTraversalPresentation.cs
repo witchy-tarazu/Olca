@@ -1888,6 +1888,12 @@ namespace Olca.Presentation.Exploration
             if(pairStatus445==null){pairStatus445=f.Label("PairStatus445",transform,new UnityEngine.Vector2(.5f,0),new UnityEngine.Vector2(0,65),new UnityEngine.Vector2(1250,100));pairStatus445.fontSize=22;pairStatus445.lineSpacing=2;pairStatus445.alignment=UnityEngine.TextAnchor.MiddleCenter;pairStatus445.color=UnityEngine.Color.white;pairStatus445.raycastTarget=false;var outline=pairStatus445.gameObject.AddComponent<UnityEngine.UI.Outline>();outline.effectColor=new UnityEngine.Color(0,.03f,.06f,.9f);outline.effectDistance=new UnityEngine.Vector2(1,-1);}
             transform.Find("OutsideExplorationTitle").GetComponent<UnityEngine.UI.Text>().text=presentation.IsForest460?"モリ タチマワリ（カリ）/ セーブなし":presentation.FlyingTrial454!=null?"ヒコウ（カリ）/ セーブなし":"レンセン（カリ）/ セーブなし";RenderPair445();
         }
+        private UnityEngine.UI.Button pairRedraw502;private System.Action redrawRequest502;private System.Func<bool> redrawAvailable502;
+        public void ConfigureTrialRedraw502(System.Action request,System.Func<bool> available)
+        {
+            redrawRequest502=request;redrawAvailable502=available;
+            if(pairRedraw502==null){var f=new Olca.Presentation.Management.GameplayPanelFactory(transform,gaugeLabel.font,null);pairRedraw502=f.Button("PairRedraw502","ヒキナオシ -"+OutsideExplorationSession.TrialRedrawCost502,transform,UnityEngine.Vector2.one,new UnityEngine.Vector2(-1140,-62));pairRedraw502.GetComponent<UnityEngine.RectTransform>().sizeDelta=new UnityEngine.Vector2(210,60);pairRedraw502.navigation=new UnityEngine.UI.Navigation{mode=UnityEngine.UI.Navigation.Mode.None};pairRedraw502.onClick.AddListener(()=>{if(IsOpen&&redrawAvailable502?.Invoke()==true)redrawRequest502?.Invoke();});}RenderPair445();
+        }
         private void RenderPair445()
         {
             bool pair=IsOpen&&presentation.PairStage445>0;
@@ -1895,6 +1901,7 @@ namespace Olca.Presentation.Exploration
             if(flyingEntry454!=null){flyingEntry454.gameObject.SetActive(!pair&&flyingOpen454!=null&&IsOpen&&presentation.Core.TrialMapId==OutsideTrialRoute.AnnexMapId&&Math.Abs(presentation.Core.Position-OutsideTrialRoute.AnnexDoorX)<=60000);flyingEntry454.interactable=CanEnterPair445;}
             if(pairEntry445!=null){pairEntry445.gameObject.SetActive(!pair&&pairOpen445!=null&&IsOpen&&presentation.Core.TrialMapId==Olca.Core.Logic.Integration.OutsideTrialRoute.AnnexMapId&&System.Math.Abs(presentation.Core.Position-Olca.Core.Logic.Integration.OutsideTrialRoute.AnnexDoorX)<=60000);pairEntry445.interactable=CanEnterPair445;}
             if(pairRetry445!=null)pairRetry445.gameObject.SetActive(pair);if(pairPause445!=null)pairPause445.gameObject.SetActive(pair);if(pairVariant446!=null)pairVariant446.gameObject.SetActive(pair&&pairVariantAction446!=null);if(pairStatus445!=null){pairStatus445.gameObject.SetActive(pair);pairStatus445.text=pair?pairStatusProvider445?.Invoke()??"レンセン シヨウ（カリ）":"";}
+            if(pairRedraw502!=null){pairRedraw502.gameObject.SetActive(pair&&redrawRequest502!=null);pairRedraw502.interactable=pair&&redrawAvailable502?.Invoke()==true;}
             if(!pair)return;
             // 通常マップの施設や別の試用入口を、この保存しないコピーでは案内しない。
             foreach(var value in new UnityEngine.GameObject[]{reloadPoint?.gameObject,branchButton441?.gameObject,goblinApproachButton?.gameObject,slimeHopButton?.gameObject,forestSwitch?.gameObject,ruinsSwitch?.gameObject,trialTargetPlate?.gameObject,trialTargetName?.gameObject,trialHitInvincibilityButton?.gameObject})if(value!=null)value.SetActive(false);
@@ -1903,6 +1910,7 @@ namespace Olca.Presentation.Exploration
         {
             forestOpen460=null;if(forestEntry460!=null)forestEntry460.gameObject.SetActive(false);
             flyingOpen454=null;if(flyingEntry454!=null)flyingEntry454.gameObject.SetActive(false);
+            redrawRequest502=null;redrawAvailable502=null;if(pairRedraw502!=null)pairRedraw502.gameObject.SetActive(false);
             pairOpen445=pairRetryAction445=pairPauseAction445=pairVariantAction446=null;pairStatusProvider445=null;
             foreach(var b in new[]{pairEntry445,pairRetry445,pairPause445,pairVariant446})if(b!=null)b.gameObject.SetActive(false);if(pairStatus445!=null)pairStatus445.gameObject.SetActive(false);
         }

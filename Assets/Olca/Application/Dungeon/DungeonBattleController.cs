@@ -591,6 +591,7 @@ namespace Olca.Application.Dungeon
                 if(!Current())return;
                 if(!result.Succeeded)throw new System.InvalidOperationException(result.Error??"連戦試用を開けませんでした");
                 pairBinding445.View.ConfigurePairControls445(()=>RestartPair445(),()=>pairPaused445=!pairPaused445,()=>PairStatus445(),flying||forest?(System.Action)null:()=>RestartPair445((pairSession445.PairHandVariant445+1)%3));
+                if(!flying&&!forest)pairBinding445.View.ConfigureTrialRedraw502(()=>{if(Current()&&!pairPaused445)pairBinding445.RequestTrialRedraw502();},()=>Current()&&!pairPaused445&&pairBinding445.CanRedrawTrialHand502);
                 pairBinding445.View.ConfigureCombatFeedback(gameFieldView!=null?gameFieldView.FeedbackNumberStyle:null);pairBinding445.ResetInputForFocus(applicationFocused);
             }catch(System.Exception e)when(e is System.ArgumentException||e is System.InvalidOperationException||e is System.OperationCanceledException){
                 if(!Current())return;ReleasePair445();if(ReferenceEquals(owner,gameSystemSession)&&CustomizationUiLive){logger?.LogWarning("連戦試用: "+e.Message);ReturnPair445Async().Forget();}

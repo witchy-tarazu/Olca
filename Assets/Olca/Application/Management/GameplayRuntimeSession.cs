@@ -69,8 +69,19 @@ namespace Olca.Application.Management
         public bool ResumeDirectionAfterExplicitPause(object owner){if(disposed||!ReferenceEquals(driver,owner)||!focusActive||!covered||active||!session.IsPresented)return false;directionRequested=true;return true;}
         public void CancelDirectionResume(object owner){if(ReferenceEquals(driver,owner)){directionRequested=directionResumed=chargeResumed=false;directionDelay=0;}}
         private readonly Olca.Core.Logic.Integration.OutsideSelectionRepeat selection=new Olca.Core.Logic.Integration.OutsideSelectionRepeat();
-        public void SetCovered(object owner,bool value){if(!ReferenceEquals(driver,owner)||covered==value)return;if(covered&&!value)resumeSelection=true;covered=value;if(value){directionRequested=directionResumed=chargeResumed=false;directionDelay=0;session.CancelAttackReservation();session.CancelChargeInput();}}
-        public void ResetInputForFocus(object owner,bool focused=true){if(!disposed&&ReferenceEquals(driver,owner)){focusActive=focused;if(!focused)armed=false;CancelDirectionResume(owner);session.CancelChargeInput();session.CancelAttackReservation();loop?.ReleaseInput();}}
+        public void SetCovered(object owner,bool value){if(!ReferenceEquals(driver,owner)||covered==value)return;if(covered&&!value)resumeSelection=true;covered=value;if(value){ClearRedraw502();directionRequested=directionResumed=chargeResumed=false;directionDelay=0;session.CancelAttackReservation();session.CancelChargeInput();}}
+        public void ResetInputForFocus(object owner,bool focused=true){if(!disposed&&ReferenceEquals(driver,owner)){focusActive=focused;if(!focused){armed=false;ClearRedraw502();}CancelDirectionResume(owner);session.CancelChargeInput();session.CancelAttackReservation();loop?.ReleaseInput();}}
+        private Olca.Core.Logic.Integration.OutsideExplorationCards redrawCards502;private long redrawRevision502;private int redrawCost502;private object redrawToken502;private bool redrawReady502;
+        private void ClearRedraw502(){redrawCards502=null;redrawCost502=0;redrawToken502=null;redrawReady502=false;}
+        public bool CanQueueTrialRedraw502(object owner,int cost)=>cost>0&&!disposed&&ReferenceEquals(driver,owner)&&active&&armed&&focusActive&&!covered&&!Olca.Unity.GameplayPause.InputBlocked&&redrawCards502==null&&session.CanRedrawTrialHand502&&session.Core.CardGauge.CurrentUnits>=(long)cost*Olca.Core.Logic.Integration.OutsideCardGauge.UnitsPerPoint;
+        public bool QueueTrialRedraw502(object owner,int cost)
+        {
+            if(!CanQueueTrialRedraw502(owner,cost))return false;
+            redrawCards502=session.Cards;redrawRevision502=session.Cards.HandRevision;redrawCost502=cost;
+            // 描画の遅延時もクリックより前の未処理frameへ先行させない。取消後の旧commandは世代トークンで無効にする。
+            var token=redrawToken502=new object();redrawReady502=false;
+            loop.QueueTimestampedCommand(input.PointerClickTimestamp,()=>{if(ReferenceEquals(token,redrawToken502))redrawReady502=true;});return true;
+        }
         public long Frame=>loop?.Clock.Frame??0;
         public OutsideExplorationRuntime(Olca.Core.Logic.Integration.OutsideExplorationSession session){this.session=session??throw new System.ArgumentNullException(nameof(session));}
         public void Attach(object owner,Olca.Unity.UnityInputProvider provider,System.Action<int> useItem=null)
@@ -80,14 +91,14 @@ namespace Olca.Application.Management
             if(driver!=null&&!ReferenceEquals(driver,owner))throw new System.InvalidOperationException("外界driverが重複しています");
             if(loop==null)loop=new Olca.Unity.UnityLogicalLoop(true,()=>active&&session.IsPresented&&!session.IsEnded&&session.Player?.IsDead!=true);session.EnableTrialNormalKick();session.EnableTrialHitStop();driver=owner;input=provider;itemUse=useItem;covered=resumeSelection=false;selection.Reset();Reset();
         }
-        private void Reset(){directionRequested=directionResumed=chargeResumed=false;directionDelay=0;session.CancelAttackReservation();session.CancelChargeInput();active=false;armed=false;loop?.Observe(false);loop?.ReleaseInput();input?.CaptureTimestamped();input?.QueueSnapshot();}
+        private void Reset(){ClearRedraw502();directionRequested=directionResumed=chargeResumed=false;directionDelay=0;session.CancelAttackReservation();session.CancelChargeInput();active=false;armed=false;loop?.Observe(false);loop?.ReleaseInput();input?.CaptureTimestamped();input?.QueueSnapshot();}
         public void Detach(object owner){if(!ReferenceEquals(driver,owner))return;Reset();selection.Reset();covered=resumeSelection=false;driver=null;input=null;itemUse=null;}
         public void Pump(object owner,bool canPlay)
         {
             if(disposed||!ReferenceEquals(driver,owner)||pumping)return;
             pumping=true;
             try{
-                if(!canPlay||session.Player?.IsDead==true){if(active)Reset();loop.Observe(false);input.CaptureTimestamped();return;}
+                if(!canPlay||session.Player?.IsDead==true){ClearRedraw502();if(active)Reset();loop.Observe(false);input.CaptureTimestamped();return;}
                 if(!active){bool direction=directionRequested;Reset();directionResumed=chargeResumed=direction;directionDelay=direction?2:0;selection.Reset(resumeSelection);resumeSelection=false;active=true;}
                 // 時刻順/floor/未来保留は既存loopだけが判断する。未採用イベントでneutralを解除しない。
                 var samples=new System.Collections.Generic.List<Olca.Unity.TimestampedLogicalInput>();
@@ -97,7 +108,8 @@ namespace Olca.Application.Management
                     samples.Add(new Olca.Unity.TimestampedLogicalInput(time,null,()=>selection.Queue(time,value.SelectionPreviousHeld,value.SelectionNextHeld,value.SelectionPreviousDown,value.SelectionNextDown,value.SelectionSnapshot,value.AnyKey,value.SelectionPreviousAt,value.SelectionNextAt)));
                 }
                 loop.PumpTimestamped(true,samples,(frame,ms,value)=>{
-                    if(session.AdvanceHitStopFrame())return;
+                    var redraw=redrawReady502?redrawCards502:null;long redrawRevision=redrawRevision502;int redrawCost=redrawCost502;if(redrawReady502)ClearRedraw502();
+                    if(session.AdvanceHitStopFrame()){ClearRedraw502();return;}
                     bool selectionChanged=selection.AdvanceFrame(session.Cards,!Olca.Unity.GameplayPause.InputBlocked&&!session.IsDeckEditingLocation);
                     if(!armed&&focusActive&&!input.IsFocusResynchronizing&&value.HasInputSample&&!value.AnyKey&&System.Math.Abs(value.Horizontal)<.01f&&(!value.HasOutsideHorizontalSample||System.Math.Abs(value.OutsideHorizontal)<.01f))armed=true;
                     bool accept=armed&&!Olca.Unity.GameplayPause.InputBlocked;
@@ -116,6 +128,10 @@ namespace Olca.Application.Management
                     }
                     var attackInput=value.Copy();attackInput.CardUseButtonDown=requested;attackInput.CardUsePressedAt=cardAt;
                     session.ProcessAttackInput(attackInput,selectionChanged,accept,chargeInputAllowed,out _);
+                    // 試用UI要求は次の論理frameで一度だけ検査。同時操作は優先順位を製品仕様化せず拒否する。
+                    if(redraw!=null&&accept&&!selectionChanged&&!requested&&!value.BasicAttackButton&&!value.ChargeHoldButton&&!value.JumpButton&&!value.DashButton&&!value.CustomScreenButtonDown&&!value.MenuConfirmButtonDown&&!value.MenuDecideButtonDown&&value.HorizontalDown==0&&value.TouchHorizontalDown==0&&!value.SelectionPreviousHeld&&!value.SelectionNextHeld&&!value.SelectionPreviousDown&&!value.SelectionNextDown&&value.OutsideHandPress<0&&value.OutsideItemDownMask==0&&!value.JumpButtonDown&&!value.DashButtonDown&&!value.BasicAttackButtonDown&&!value.BasicAttackButtonUp&&System.Math.Abs(horizontal)<.01f&&System.Math.Abs(value.Vertical)<.01f)
+                        session.TryRedrawTrialHand502(redraw,redrawRevision,redrawCost);
+
                     if(accept&&session.CanPerformAttack&&itemUse!=null)for(int slot=0;slot<4;slot++)if((value.OutsideItemDownMask&(1<<slot))!=0){
                         // 既得frameは保持し、同期保存の待ち時間だけを次の観測から除外する。
                         loop.Observe(true);try{itemUse(slot);}finally{loop.Observe(false);}

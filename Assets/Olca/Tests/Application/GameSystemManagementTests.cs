@@ -1021,6 +1021,66 @@ namespace Olca.Tests.Application
             }
         }
 
+        [TestCase(0,false)][TestCase(0,true)][TestCase(1,false)][TestCase(1,true)][TestCase(2,false)][TestCase(2,true)]
+        public void 引直502はクリック時刻のframeまで先行せず同時カードと取消を追いつきでも守る(int mode,bool batch)
+        {
+            var source=system.OutsideExploration;var defs=PairSource445(source);bool oldPause=GameplayPause.IsPaused;var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            try{GameplayPause.SetPaused(false);GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();
+                using(var trial=Olca.Core.Logic.Integration.OutsideExplorationSession.CreatePairTrial445(source,defs))using(var lease=trial.AttachPresentation())using(var input=new UnityInputProvider())using(var runtime=new OutsideExplorationRuntime(trial)){
+                    trial.Player.SetInvincible(60000);var owner=new object();runtime.Attach(owner,input);var loop=(UnityLogicalLoop)typeof(OutsideExplorationRuntime).GetField("loop",flags).GetValue(runtime);long freq=System.Diagnostics.Stopwatch.Frequency,now=System.Diagnostics.Stopwatch.GetTimestamp()+freq*10;typeof(UnityLogicalLoop).GetField("readTimestamp",flags).SetValue(loop,(Func<long>)(()=>now));runtime.Pump(owner,true);
+                    var samples=(List<TimestampedLogicalInput>)typeof(UnityInputProvider).GetField("events",flags).GetValue(input);
+                    void Step(){samples.Add(new TimestampedLogicalInput(now+1,new Olca.Core.Logic.Integration.LogicalInput{HasInputSample=true,HasChargeHoldSample=true}));now+=freq/60+1;runtime.Pump(owner,true);}Step();Step();Assert.IsTrue(trial.Core.CardGauge.TrySpend(50));
+                    long gauge=trial.Core.CardGauge.CurrentUnits,revision=trial.Cards.HandRevision,frame=trial.Core.Frame,early=-1;var card=trial.Cards.SelectedCard;var random=trial.Cards.CaptureState(defs).Random;
+                    loop.AfterFrames(13,()=>early=trial.Cards.HandRevision);now+=freq/5;long at=now;typeof(UnityInputProvider).GetField("pointerReleaseTimestamp",flags).SetValue(input,at);typeof(UnityInputProvider).GetField("pointerReleaseRenderFrame",flags).SetValue(input,Time.frameCount);Assert.IsTrue(runtime.QueueTrialRedraw502(owner,30));
+                    if(mode==1)samples.Add(new TimestampedLogicalInput(at,new Olca.Core.Logic.Integration.LogicalInput{HasInputSample=true,HasChargeHoldSample=true,CardUseButtonDown=true,CardUsePressedAt=at}));
+                    if(mode==2)runtime.Pump(owner,false);
+                    else if(batch){now+=freq/60+1;runtime.Pump(owner,true);}
+                    else{runtime.Pump(owner,true);Assert.AreEqual(revision,trial.Cards.HandRevision,"クリックframeより前のbacklogで消費しない");}
+                    for(int n=0;n<40;n++)Step();
+                    Assert.AreEqual(revision,early,"クリックframeの入力を読む前には引き直さない");Assert.AreEqual(revision+(mode==2?0:1),trial.Cards.HandRevision);
+                    long spent=mode==0?1800:mode==1?(long)card.GetFinalCost()*60:0;Assert.AreEqual(gauge+(trial.Core.Frame-frame)*trial.Core.CardGauge.RecoveryPerSecond-spent,trial.Core.CardGauge.CurrentUnits);
+                    var after=trial.Cards.CaptureState(defs);Assert.AreEqual(random.Draws+(mode==0?32:mode==1?1:0),after.Random.Draws);
+                    if(mode==1){var deck=(Olca.Core.Domain.Deck)typeof(Olca.Core.Logic.Integration.OutsideExplorationCards).GetField("deck",flags).GetValue(trial.Cards);var index=deck.GetAllCards().ToList().IndexOf(card);Assert.IsTrue(after.Drawn.Except(after.Hand).Contains(index),"同時入力は旧カード使用だけが成立する");}
+                }
+            }finally{GameplayPause.SetPaused(oldPause);if(!oldPause){GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();}}
+        }
+        [TestCase(1920,1080)][TestCase(1440,1080)]
+        public async Task 引直502の試用ボタンは停止と終了で使えず別手札再開始と分離する(int width,int height)
+        {
+            ((RectTransform)host.transform).sizeDelta=new Vector2(width,height);var source=system.OutsideExploration;var defs=PairSource445(source);int redraw=0;bool allowed=false;
+            Func<CancellationToken,Task<GameObject>> factory=ct=>Task.FromResult(Olca.Presentation.Exploration.OutsideExplorationView.Create(host.transform,resources.GetShared<Font>("OlcaUI/MenuText"),resources));
+            using(var trial=Olca.Core.Logic.Integration.OutsideExplorationSession.CreatePairTrial445(source,defs))using(var binding=new OutsideExplorationPresentationBinding(views,trial,factory,()=>true,()=>{},screenKey:"redraw502")){
+                Assert.IsTrue((await binding.OpenAsync()).Succeeded);binding.View.ConfigurePairControls445(()=>{},()=>{},()=>"レンセン");binding.View.ConfigureTrialRedraw502(()=>redraw++,()=>allowed);binding.View.Render();Canvas.ForceUpdateCanvases();
+                var b=binding.View.transform.Find("PairRedraw502").GetComponent<Button>();Assert.IsTrue(b.gameObject.activeInHierarchy);Assert.IsFalse(b.interactable);b.onClick.Invoke();Assert.AreEqual(0,redraw);
+                allowed=true;binding.View.Render();Assert.IsTrue(b.interactable);b.onClick.Invoke();Assert.AreEqual(1,redraw);StringAssert.Contains("30",b.GetComponentInChildren<Text>().text);
+                Assert.IsTrue(binding.ReturnToHub());b.onClick.Invoke();Assert.AreEqual(1,redraw);Assert.IsFalse(b.gameObject.activeInHierarchy);
+            }
+        }
+        [TestCase(0)][TestCase(1)][TestCase(2)][TestCase(3)][TestCase(4)][TestCase(5)][TestCase(6)][TestCase(7)]
+        public void 引直502のUI要求は論理frameで一度だけ実行し停止や重複操作を捨てる(int mode)
+        {
+            var source=system.OutsideExploration;var defs=PairSource445(source);var parent=source.Cards.CaptureState(defs).Key();
+            bool oldPause=GameplayPause.IsPaused;var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            try{GameplayPause.SetPaused(false);GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();
+                using(var trial=Olca.Core.Logic.Integration.OutsideExplorationSession.CreatePairTrial445(source,defs))using(var lease=trial.AttachPresentation())using(var input=new UnityInputProvider())using(var runtime=new OutsideExplorationRuntime(trial)){
+                    var owner=new object();runtime.Attach(owner,input);var loop=(UnityLogicalLoop)typeof(OutsideExplorationRuntime).GetField("loop",flags).GetValue(runtime);long freq=System.Diagnostics.Stopwatch.Frequency,now=System.Diagnostics.Stopwatch.GetTimestamp()+freq*10;typeof(UnityLogicalLoop).GetField("readTimestamp",flags).SetValue(loop,(Func<long>)(()=>now));runtime.Pump(owner,true);
+                    var samples=(List<TimestampedLogicalInput>)typeof(UnityInputProvider).GetField("events",flags).GetValue(input);
+                    void Step(Olca.Core.Logic.Integration.LogicalInput value=null){value=value??new Olca.Core.Logic.Integration.LogicalInput();value.HasInputSample=true;value.HasChargeHoldSample=true;samples.Add(new TimestampedLogicalInput(now+1,value));now+=freq/60+1;runtime.Pump(owner,true);}
+                    Step();Step();Assert.IsTrue(trial.Core.CardGauge.TrySpend(10));Assert.IsTrue(runtime.CanQueueTrialRedraw502(owner,30));long gauge=trial.Core.CardGauge.CurrentUnits,revision=trial.Cards.HandRevision;typeof(UnityInputProvider).GetField("pointerReleaseTimestamp",flags).SetValue(input,now+1);typeof(UnityInputProvider).GetField("pointerReleaseRenderFrame",flags).SetValue(input,Time.frameCount);Assert.IsTrue(runtime.QueueTrialRedraw502(owner,30));Assert.IsFalse(runtime.QueueTrialRedraw502(owner,30));
+                    if(mode==1){runtime.Pump(owner,false);Step();Step();}
+                    else if(mode==2){runtime.ResetInputForFocus(owner,false);runtime.ResetInputForFocus(owner,true);Step();Step();}
+                    else if(mode==3)Step(new Olca.Core.Logic.Integration.LogicalInput{AnyKey=true,Horizontal=1});
+                    else if(mode==4)Step(new Olca.Core.Logic.Integration.LogicalInput{AnyKey=true,BasicAttackButtonDown=true,BasicAttackButton=true,ChargeHoldButton=true});
+                    else if(mode==5){trial.Core.CardGauge.TrySpend(71);gauge=trial.Core.CardGauge.CurrentUnits;Step();}
+                    else if(mode==6)Step(new Olca.Core.Logic.Integration.LogicalInput{SelectionNextHeld=true});
+                    else if(mode==7)Step(new Olca.Core.Logic.Integration.LogicalInput{AnyKey=true});
+                    else Step();
+                    Assert.AreEqual(revision+(mode==0||mode==7?1:0),trial.Cards.HandRevision);if(mode==0||mode==7)Assert.AreEqual(gauge-1800+10,trial.Core.CardGauge.CurrentUnits);else Assert.GreaterOrEqual(trial.Core.CardGauge.CurrentUnits,gauge);
+                    Step();Assert.AreEqual(revision+(mode==0||mode==7?1:0),trial.Cards.HandRevision,"保留要求を後から再実行しない");
+                }
+                Assert.AreEqual(parent,source.Cards.CaptureState(defs).Key());
+            }finally{GameplayPause.SetPaused(oldPause);if(!oldPause){GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();}}
+        }
         [TestCase(1920,1080)][TestCase(1440,1080)]
         public async Task 連戦445は別screenで通常Viewとカードを使い施設を出さず戻りを保護する(int width,int height)
         {

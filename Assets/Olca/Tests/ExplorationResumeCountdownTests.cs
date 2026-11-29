@@ -10,6 +10,44 @@ namespace Olca.Tests
 {
     public class ExplorationResumeCountdownTests
     {
+        [TestCase(0)][TestCase(1)][TestCase(2)]
+        public void 引直502は未使用個体だけを戻し同じseedの抽選と費用を再現する(int variant)
+        {
+            using(var source=AnnexSword346(TrialInitialCardDefinitions.Shot,x:6)){
+                var defs=Kick214Definitions(source);string parent=source.Cards.CaptureState(defs).Key();
+                using(var a=OutsideExplorationSession.CreatePairTrial445(source,defs,variant))using(var b=OutsideExplorationSession.CreatePairTrial445(source,defs,variant))using(var la=a.AttachPresentation())using(var lb=b.AttachPresentation()){
+                    foreach(var t in new[]{a,b}){var c=t.Cards.SelectedCard;Assert.IsTrue(t.Cards.TryConsumeSelected(c,t.Cards.HandRevision,t.Core.CardGauge,out _));t.Cards.TrySelect(2);}
+                    var before=a.Cards.CaptureState(defs);var deck=(Deck)typeof(OutsideExplorationCards).GetField("deck",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(a.Cards);var used=before.Drawn.Except(before.Hand).Select(i=>deck.GetAllCards()[i]).ToArray();long gauge=a.Core.CardGauge.CurrentUnits;var oldHand=a.Cards.Hand.ToArray();
+                    Assert.IsTrue(a.TryRedrawTrialHand502(a.Cards,a.Cards.HandRevision));Assert.IsTrue(b.TryRedrawTrialHand502(b.Cards,b.Cards.HandRevision));
+                    Assert.AreEqual(before.Revision+1,a.Cards.HandRevision);Assert.AreEqual(0,a.Cards.SelectedIndex);Assert.AreEqual(gauge-1800,a.Core.CardGauge.CurrentUnits);Assert.AreEqual(29,a.Cards.Hand.Count+a.Cards.RemainingCount);Assert.AreEqual(a.Cards.CaptureState(defs).Key(),b.Cards.CaptureState(defs).Key());
+                    var after=a.Cards.CaptureState(defs);CollectionAssert.AreEquivalent(used,after.Drawn.Except(after.Hand).Select(i=>deck.GetAllCards()[i]));Assert.IsFalse(a.Cards.Hand.Any(c=>used.Contains(c)));Assert.AreEqual(before.Random.Draws+(29-1)+3,after.Random.Draws);
+                    // 元の手札も抽選候補。以後を引き切っても使用済み個体だけは復帰しない。
+                    var drawn=a.Cards.Hand.ToList();while(a.Cards.Hand.Count>0){var c=a.Cards.SelectedCard;Assert.IsTrue(a.Cards.TryConsumeSelected(c,a.Cards.HandRevision,new OutsideCardGauge(100,0,100),out _));foreach(var n in a.Cards.Hand)if(!drawn.Contains(n))drawn.Add(n);}
+                    CollectionAssert.IsSubsetOf(oldHand,drawn);Assert.AreEqual(29,drawn.Count);Assert.IsFalse(drawn.Any(c=>used.Contains(c)));
+                }Assert.AreEqual(parent,source.Cards.CaptureState(defs).Key());
+            }
+        }
+        [TestCase(false)][TestCase(true)]
+        public void 引直502は不足と古い手札を乱数もゲージも変えず拒否する(bool stale)
+        {
+            using(var source=AnnexSword346(TrialInitialCardDefinitions.Shot,x:6)){
+                var defs=Kick214Definitions(source);using(var t=OutsideExplorationSession.CreatePairTrial445(source,defs))using(var l=t.AttachPresentation()){
+                    if(!stale)t.Core.CardGauge.TrySpend(71);var before=t.Cards.CaptureState(defs).Key();long gauge=t.Core.CardGauge.CurrentUnits;
+                    Assert.IsFalse(t.TryRedrawTrialHand502(t.Cards,t.Cards.HandRevision+(stale?1:0)));Assert.AreEqual(before,t.Cards.CaptureState(defs).Key());Assert.AreEqual(gauge,t.Core.CardGauge.CurrentUnits);
+                    Assert.IsFalse(source.TryRedrawTrialHand502(source.Cards,source.Cards.HandRevision));
+                    t.EnableTrialNormalKick();Assert.IsTrue(t.ProcessAttackInput(new LogicalInput{BasicAttackButtonDown=true},false,true,true,out _));Assert.IsFalse(t.TryRedrawTrialHand502(t.Cards,t.Cards.HandRevision));
+                }
+            }
+        }
+        [Test] public void 引直502は枯渇寸前も同じ手札個体を再抽選し使用済みを復活させない()
+        {
+            using(var source=AnnexSword346(TrialInitialCardDefinitions.Shot,x:6)){
+                var defs=Kick214Definitions(source);using(var t=OutsideExplorationSession.CreatePairTrial445(source,defs))using(var l=t.AttachPresentation()){
+                    while(t.Cards.Hand.Count+t.Cards.RemainingCount>3){var c=t.Cards.SelectedCard;Assert.IsTrue(t.Cards.TryConsumeSelected(c,t.Cards.HandRevision,new OutsideCardGauge(100,0,100),out _));}
+                    var hand=t.Cards.Hand.ToArray();Assert.IsTrue(t.TryRedrawTrialHand502(t.Cards,t.Cards.HandRevision));CollectionAssert.AreEquivalent(hand,t.Cards.Hand);Assert.AreEqual(0,t.Cards.RemainingCount);
+                }
+            }
+        }
         [TestCase(1,false)][TestCase(-1,false)][TestCase(1,true)][TestCase(-1,true)]
         public void 壁接点461は実際の遮蔽だけを記録し高さ外れと保存へ混ぜない(int facing,bool above)
         {
