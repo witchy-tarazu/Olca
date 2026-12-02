@@ -190,7 +190,7 @@ namespace Olca.Presentation.Exploration
             // 空中では以前の非表示時と同様に、背面の入力を遮らない。
             entrance.image.raycastTarget=grounded;entrance.image.enabled=grounded;
             bool show=visible&&available&&!string.IsNullOrWhiteSpace(key)&&key!="ミワリアテ"&&key!="未割当";
-            entranceActionHint.gameObject.SetActive(show);entranceActionHint.text=show?("["+key+"] シラベル"):"";
+            entranceActionHint.gameObject.SetActive(show);entranceActionHint.text=show?("["+key+"] 調べる"):"";
         }
         private static float EntranceTitleOffset(Rect label,Rect actor,Rect viewport)
         {
@@ -269,7 +269,7 @@ namespace Olca.Presentation.Exploration
         private void RenderKamuiShortcut()
         {
             if(kamuiShortcut==null||!kamuiShortcut.gameObject.activeSelf||kamuiLabel==null||kamuiPortrait==null)return;
-            var style=presentation?.Player?.DepartureStyle;string name=style==null?"—":style.Id==Olca.Core.Domain.DepartureStyleDefinition.BasicId?"ツウジョウ":(style.Name);
+            var style=presentation?.Player?.DepartureStyle;string name=style==null?"—":style.Id==Olca.Core.Domain.DepartureStyleDefinition.BasicId?"通常":(style.Name);
             kamuiLabel.text="カムイ\n"+name;
             // 現在のジャンプ/移動コマや左右向きを顔へ転用せず、同じ待機コマを読み続ける。
             kamuiPortrait.sprite=style==null?null:ResolveBodyCostume(idleSprite);kamuiPortrait.enabled=kamuiPortrait.sprite!=null;
@@ -349,10 +349,10 @@ namespace Olca.Presentation.Exploration
         {
             switch(value){
                 case Olca.Core.Logic.Integration.OutsideCardUseRestriction.EmptyHand:return "カードが ありません";
-                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedCard:return "センタクカード: タンサクは ミタイオウ";
-                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedLocation:return "センタクカード: ココでは シヨウできません";
-                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedTrajectory:return "ボム: ココのチケイは ミタイオウ（カリ）";
-                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.InsufficientGauge:return "センタクカード: ゲージが フソクしています";
+                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedCard:return "選択カード: 探索では未対応";
+                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedLocation:return "選択カード: ここでは使用できません";
+                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedTrajectory:return "ボム: この地形は未対応（仮）";
+                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.InsufficientGauge:return "選択カード: ゲージが不足しています";
                 default:return null;
             }
         }
@@ -384,9 +384,9 @@ namespace Olca.Presentation.Exploration
             float viewport=worldProjection?.ViewportWidth??((RectTransform)transform).rect.width/pixelsPerWorldUnit;
             float camera=presentation.Camera.ResolveHorizontalCenter(core.Position,core.Definition.Width,viewport);
             float verticalOffset=ResolveVerticalViewOffset(core);worldCenter504=camera;worldVertical504=verticalOffset;RefreshWorld504();
-            var cards=presentation.Cards;bool editingLocation=presentation.IsDeckEditingLocation;cardUseText.gameObject.SetActive(!editingLocation);string restriction=CardRestrictionText(presentation.SelectedCardRestriction);string feedback=presentation.CardUseMessageFrame>=0&&core.Frame>=presentation.CardUseMessageFrame&&core.Frame-presentation.CardUseMessageFrame<90?presentation.CardUseMessage:null;cardUseText.text=((cardUseGuide?.Invoke()??"")+(presentation.TrialBarrierHp>0?" / バリア "+presentation.TrialBarrierHp+"（カリ）":"")+(restriction!=null?"\n"+restriction:feedback==null?"":"\n"+feedback));movementGuideText.text=movementGuide?.Invoke()??"";selectionGuideText.text=editingLocation?"モドる→タンサク デッキ":cards==null?"":selectionGuide?.Invoke()??"";
+            var cards=presentation.Cards;bool editingLocation=presentation.IsDeckEditingLocation;cardUseText.gameObject.SetActive(!editingLocation);string restriction=CardRestrictionText(presentation.SelectedCardRestriction);string feedback=presentation.CardUseMessageFrame>=0&&core.Frame>=presentation.CardUseMessageFrame&&core.Frame-presentation.CardUseMessageFrame<90?presentation.CardUseMessage:null;cardUseText.text=((cardUseGuide?.Invoke()??"")+(presentation.TrialBarrierHp>0?" / バリア "+presentation.TrialBarrierHp+"（カリ）":"")+(restriction!=null?"\n"+restriction:feedback==null?"":"\n"+feedback));movementGuideText.text=movementGuide?.Invoke()??"";selectionGuideText.text=editingLocation?"戻る→探索デッキ":cards==null?"":selectionGuide?.Invoke()??"";
             if(!ReferenceEquals(renderedCards,cards)||renderedDeckLocation!=editingLocation||shownHandRevision!=(cards?.HandRevision??-1)||handHeading.text==""){
-                if(!ReferenceEquals(renderedCards,cards))BindHandSelection(context,presentation,cards);renderedDeckLocation=editingLocation;renderedCards=cards;shownHandRevision=cards?.HandRevision??-1;handHeading.text=editingLocation?"ヘンセイチテン（カリ）":cards==null?"テフダ  /  デッキ ミトウロク":"テフダ "+cards.Hand.Count+"  /  ヤマフダ "+cards.RemainingCount;
+                if(!ReferenceEquals(renderedCards,cards))BindHandSelection(context,presentation,cards);renderedDeckLocation=editingLocation;renderedCards=cards;shownHandRevision=cards?.HandRevision??-1;handHeading.text=editingLocation?"編成地点（仮）":cards==null?"手札  /  デッキ未登録":"手札 "+cards.Hand.Count+"  /  山札 "+cards.RemainingCount;
                 for(int slot=0;slot<3;slot++){
                     var card=cards!=null&&slot<cards.Hand.Count?cards.Hand[slot]:null;handNames[slot].text=card==null?"—":(card.Name);handCosts[slot].text=card==null?"":"コスト "+card.GetFinalCost();handIcons[slot].sprite=card==null?null:cardIcon?.Invoke(card);handIcons[slot].enabled=handIcons[slot].sprite!=null;
                 }
@@ -503,19 +503,19 @@ namespace Olca.Presentation.Management
                 var factory=view.factory=new GameplayPanelFactory(root.transform,resources.GetShared<Font>("OlcaUI/MenuText"),null);var title=factory.Label("TitleHeading",root.transform,new Vector2(.5f,.5f),new Vector2(0,200),new Vector2(1000,130));title.text="OLCA";title.fontSize=80;title.color=Color.white;
                 view.newGame=factory.Button("TitleNewGame","はじめから",root.transform,new Vector2(.5f,.5f),new Vector2(0,30));view.start=factory.Button("TitleStart","つづきから",root.transform,new Vector2(.5f,.5f),new Vector2(0,-90));
                 foreach(var button in new[]{view.newGame,view.start})button.GetComponent<RectTransform>().sizeDelta=new Vector2(460,90);
-                view.status=factory.Label("TitleStatus",root.transform,new Vector2(.5f,.5f),new Vector2(0,-240),new Vector2(1100,150));view.status.color=Color.white;view.status.fontSize=24;view.newGameFocus=AddFocusFrame(view.newGame);view.startFocus=AddFocusFrame(view.start);
-                view.inputGuide=factory.Label("TitleInputGuide",root.transform,new Vector2(.5f,.5f),new Vector2(0,-365),new Vector2(1400,100));view.inputGuide.color=Color.white;view.inputGuide.fontSize=24;return root;
+                view.status=factory.Label("TitleStatus",root.transform,new Vector2(.5f,.5f),new Vector2(0,-240),new Vector2(1100,150));view.status.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??view.status.font;view.status.lineSpacing=1f;view.status.color=Color.white;view.status.fontSize=24;view.newGameFocus=AddFocusFrame(view.newGame);view.startFocus=AddFocusFrame(view.start);
+                view.inputGuide=factory.Label("TitleInputGuide",root.transform,new Vector2(.5f,.5f),new Vector2(0,-365),new Vector2(1400,100));view.inputGuide.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??view.inputGuide.font;view.inputGuide.lineSpacing=1f;view.inputGuide.color=Color.white;view.inputGuide.fontSize=24;return root;
             }catch{if(Application.isPlaying)Destroy(root);else DestroyImmediate(root);throw;}
         }
         // 既存のView寿命検証向け互換入口。通常起動は保存判定を渡す。
         public void Show(ManagedScreenContext value,Action begin,Action hidden=null)=>Show(value,begin,null,true,false,null,hidden);
         public void Show(ManagedScreenContext value,Action resume,Action create,bool continueAvailable,bool createAvailable,string message,Action hidden=null)
         {
-            Hide();context=value;this.hidden=hidden;canContinue=continueAvailable;canCreate=createAvailable;hint=message??(continueAvailable?"ホゾンした シンコウから サイカイします":"ツヅキの セーブが ありません");
+            Hide();context=value;this.hidden=hidden;canContinue=continueAvailable;canCreate=createAvailable;hint=message??(continueAvailable?"保存した進行から再開します":"続きのセーブがありません");
             void Bind(Button button,Action action){button.onClick=new Button.ButtonClickedEvent();button.onClick.AddListener(()=>{if(this!=null&&context==value&&value.IsCurrent&&!value.DialogBlocksInput&&button.IsInteractable())action?.Invoke();});}
             Bind(start,resume);Bind(newGame,create);SetBusy(false,null);gameObject.SetActive(true);transform.SetAsLastSibling();menu=new Olca.Unity.MenuPadScope(()=>context?.IsCurrent==true&&!context.DialogBlocksInput&&!busy);var focus=canContinue?start:newGame;menu.Bind(transform,focus.name,null);UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(focus.IsInteractable()?focus.gameObject:null);
         }
-        public void SetContinueAvailable(){canContinue=true;hint="ホゾンした シンコウから サイカイします";SetBusy(busy,null);}
+        public void SetContinueAvailable(){canContinue=true;hint="保存した進行から再開します";SetBusy(busy,null);}
         public void OpenNewGame(IProgressActionOperations operations,DialogManager manager,Action saved)
         {
             if(context?.IsCurrent!=true||busy||context.DialogBlocksInput||!canCreate)return;var owner=context;
@@ -535,16 +535,16 @@ namespace Olca.Presentation.Management
         public static string InputGuideText(Olca.Core.Domain.InputBindingProfile profile,bool gamepad,bool confirmation=false,bool canCancel=true)
         {
             string Label(string action)=>Olca.Unity.UnityInputProvider.GamepadBindingLabel(profile!=null&&profile.Bindings.TryGetValue(("gamepad","menu",action),out var value)?value:null);
-            string direction=gamepad?"ホウコウ":confirmation?"← / →":"↑ / ↓";
+            string direction=gamepad?"方向":confirmation?"← / →":"↑ / ↓";
             string decide=gamepad?Label("Decide"):"Enter",cancel=gamepad?Label("Cancel"):"Esc";
-            return direction+" : センタク    "+decide+" : ケッテイ"+(canCancel?"\n"+cancel+(confirmation?" : トリケシ":" : カクニンガメンで モドる"):"\nホゾンの サイシコウが ヒツヨウです");
+            return direction+" : 選択    "+decide+" : 決定"+(canCancel?"\n"+cancel+(confirmation?" : 取消":" : 確認画面で戻る"):"\n保存の再試行が必要です");
         }
         public void RefreshPresentation()
         {
             if(status==null)return;var selected=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;string focus=selected!=null?selected.name:menu?.FocusName;
             bool visible=context?.IsCurrent==true&&!context.DialogBlocksInput&&!busy;
             newGameFocus.SetActive(visible&&focus==newGame.name&&newGame.IsInteractable());startFocus.SetActive(visible&&focus==start.name&&start.IsInteractable());
-            status.text=busy?"ヨミコミチュウ":statusError!=null?Olca.Presentation.CustomScreen.CustomDisplay.Katakana(statusError):!canCreate?hint:focus==newGame.name?"アタラしい シンコウを カイシします。\nカクニンガメンで トリケシできます。"+(!canContinue?"\nツヅキの セーブが ありません":""):hint;
+            status.text=busy?"読み込み中":statusError!=null?statusError:!canCreate?hint:focus==newGame.name?"新しい進行を開始します。\n確認画面で取り消せます。"+(!canContinue?"\n続きのセーブがありません":""):hint;
             inputGuide.gameObject.SetActive(visible);if(visible)inputGuide.text=InputGuideText(Olca.Unity.UnityInputProvider.ActiveGamepadProfile,Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad);
         }
         public void SetBusy(bool value,string error){busy=value;statusError=error;start.interactable=!busy&&canContinue;newGame.interactable=!busy&&canCreate;RefreshPresentation();}

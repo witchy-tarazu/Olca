@@ -1887,7 +1887,7 @@ namespace Olca.Application.Dungeon
             clearReturnView.RenderSavedDeckMenu(clearReturnSession.Snapshot, clearReturnSession.Error??ownedDepartureError,
                 !clearReturnSession.Ready||clearReturnSession.HasPendingSave,()=>EditSavedDeck(null),EditSavedDeck,CloneSavedDeck,EquipSavedDeck,
                 id=>ShowSavedDeckMenu(id),CloseSavedDeckMenu,RetryClearReturn,
-                deleting,()=>{clearReturnSession.DeleteDeck(deleting);ShowSavedDeckMenu();},ReloadSavedDeckMenu,outsideDepartureDeckMenuOpen?"シュツゲキサキへモドる":null);
+                deleting,()=>{clearReturnSession.DeleteDeck(deleting);ShowSavedDeckMenu();},ReloadSavedDeckMenu,outsideDepartureDeckMenuOpen?"出撃先へ戻る":null);
         }
         private void ReloadSavedDeckMenu()
         {

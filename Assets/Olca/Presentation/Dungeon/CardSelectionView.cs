@@ -279,7 +279,7 @@ namespace Olca.Presentation.Dungeon
         private Font font;
         // 明示した管理画面だけ原文で表示する。Custom・戦闘の共通書体には波及しない。
         private bool NaturalDepartureMenu => content!=null&&content.name=="DungeonSelectionContents";
-        private bool NaturalManagementText => content!=null&&content.name is "DungeonSelectionContents" or "ReturnContents" or "TokenExchangeContents" or "StyleSelectionContents" or "CardCollectionContents" or "RecipeResultDetails" or "DungeonVisitContents" or "VisitRemovalContents";
+        private bool NaturalManagementText => content!=null&&content.name is "DungeonSelectionContents" or "ReturnContents" or "TokenExchangeContents" or "StyleSelectionContents" or "CardCollectionContents" or "RecipeResultDetails" or "DungeonVisitContents" or "VisitRemovalContents" or "DepartureContents" or "DepartureDiscardContents" or "SavedDeckContents";
         private string ManagementShortName(string value,int maximum)
         {
             if(!NaturalManagementText)return CustomizationMenuElements.ShortName(value,maximum);
@@ -468,13 +468,13 @@ namespace Olca.Presentation.Dungeon
         }
         private void OpenDiscard(Action<bool> close,Action resume)
         {
-            if(HasMenuModal||!CanOperateView)return;var parent=content;var captured=ManagementContext;var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="DepartureDiscardContentsDialog",BodyName="DepartureDiscardContents",TitleName="DepartureTitle",Title=explorationDeckLibrary?"探索デッキを編成":"所持から出撃デッキを編成",MessageName="DiscardDepartureHelp",Message=explorationDeckLibrary?"未確定の編成を破棄して探索デッキ一覧へ戻りますか？":"未確定の編成を破棄して帰還画面へ戻りますか？",ConfirmName="DiscardDepartureDraft",ConfirmLabel="変更を破棄",CancelName="KeepEditingDeparture",CancelLabel="編集に戻る"});
+            if(HasMenuModal||!CanOperateView)return;var parent=content;var captured=ManagementContext;var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="DepartureDiscardContentsDialog",NaturalJapanese=true,BodyName="DepartureDiscardContents",TitleName="DepartureTitle",Title=explorationDeckLibrary?"探索デッキを編成":"所持から出撃デッキを編成",MessageName="DiscardDepartureHelp",Message=explorationDeckLibrary?"未確定の編成を破棄して探索デッキ一覧へ戻りますか？":"未確定の編成を破棄して帰還画面へ戻りますか？",ConfirmName="DiscardDepartureDraft",ConfirmLabel="変更を破棄",CancelName="KeepEditingDeparture",CancelLabel="編集に戻る"});
             dialog.Completed+=discard=>{if(!SameDialogParent(parent,captured))return;if(discard)close?.Invoke(true);else{resume?.Invoke();FocusCurrentContent("CloseOwnedDeparture");}};StartDialog(dialog,parent,true);
         }
         private void OpenDelete(ClearReturnProfile profile,string error,bool pending,string deleting,Action confirmDelete,Action cancelDelete)
         {
             if(HasMenuModal||!CanOperateView)return;var parent=content;var captured=ManagementContext;var target=(profile.SavedDecks??new SavedDepartureDeck[0]).SingleOrDefault(d=>d.Id==deleting);
-            var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="SavedDeckConfirmationContentsDialog",BodyName="SavedDeckConfirmationContents",TitleName="SavedDeckTitle",Title=explorationDeckLibrary?"探索用の保存デッキ":"保存デッキ・装備",StatusName="SavedDeckError",Status=error,SubjectName="DeleteDeckName",Subject=target?.Name??"",MessageName="DeleteDeckWarning",Message="このデッキを削除しますか？\n所持カードは減りません。",ConfirmName="ConfirmDeleteDeck",ConfirmLabel="削除する",CancelName="CancelDeleteDeck",CancelLabel="取消し",ConfirmEnabled=!pending});
+            var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="SavedDeckConfirmationContentsDialog",NaturalJapanese=true,BodyName="SavedDeckConfirmationContents",TitleName="SavedDeckTitle",Title=explorationDeckLibrary?"探索用の保存デッキ":"保存デッキ・装備",StatusName="SavedDeckError",Status=error,SubjectName="DeleteDeckName",Subject=target?.Name??"",MessageName="DeleteDeckWarning",Message="このデッキを削除しますか？\n所持カードは減りません。",ConfirmName="ConfirmDeleteDeck",ConfirmLabel="削除する",CancelName="CancelDeleteDeck",CancelLabel="取消し",ConfirmEnabled=!pending});
             dialog.Completed+=accepted=>{if(!SameDialogParent(parent,captured))return;if(accepted)confirmDelete?.Invoke();else{cancelDelete?.Invoke();FocusCurrentContent("DeleteDeck_"+deleting);}};StartDialog(dialog,parent,true);
         }
         private void OpenCardDetails(Card card,string returnFocus)
@@ -630,7 +630,7 @@ namespace Olca.Presentation.Dungeon
                 CommerceFace("ReturnSummary",0,270,1760,110);
                 var homeStats=Text("HomeStats", collectionOnly ? $"Lv {profile.Level}　総経験値 {profile.Experience}　トークン {profile.Tokens}\n所持カードは攻略中に消費・減少しません。" : $"Lv {profile.Level}　総経験値 {profile.Experience}　トークン {profile.Tokens}\nHP {profile.ReturnedHp}/{flow.ReturnedMaxHp}　攻撃 {flow.ReturnedAttack}{(flow.Outcome == RunReturnOutcome.Cleared ? "\nカード・経験値は保存済みです。" : "")}", 0, 270, 1620, 90, 26);homeStats.alignment=TextAnchor.MiddleLeft;
                 int pages = Math.Max(1, (profile.Owned.Length + PageSize - 1) / PageSize); page = Math.Min(page, pages - 1);
-                Text("OwnedTitle","永続所持カード",-135,155,1150,40,24).alignment=TextAnchor.MiddleLeft;Text("OwnedQuantityHeading","マイスウ",565,155,170,32,22);
+                Text("OwnedTitle","永続所持カード",-135,155,1150,40,24).alignment=TextAnchor.MiddleLeft;Text("OwnedQuantityHeading","枚数",565,155,170,32,22);
                 for (int row = 0; row < PageSize && page * PageSize + row < profile.Owned.Length; row++) {
                     var card = profile.Owned[page * PageSize + row];
                     float y=120-row*56;int index=page*PageSize+row;var detail=resolveOwned?.Invoke(card);
@@ -1026,7 +1026,7 @@ namespace Olca.Presentation.Dungeon
         {
             if(pending)return "保存の再試行待ち\n「保存を再試行」で続けます";
             if(typing)return "名前を編集中\n変更は保存ボタンで確定";
-            return Olca.Presentation.Management.GameplayPauseView.InputGuideText(profile,gamepad)+"\n＋／−をエラんでケッテイ：1マイずつ";
+            return Olca.Presentation.Management.GameplayPauseView.InputGuideText(profile,gamepad)+"\n＋／−を選んで決定：1枚ずつ";
         }
         private void RefreshExplorationDeckGuide()
         {
@@ -1039,10 +1039,10 @@ namespace Olca.Presentation.Dungeon
         private static string ExplorationChangeReason(bool pending,bool defined,int count,int owned,int total,bool adding)
         {
             if(pending)return "保存の再試行待ち";
-            if(!adding)return count<=0?"ヘンセイ0マイ":null;
-            if(!defined)return "テイギミカイケツ";
-            if(count>=owned)return "ショジ"+owned+"マイまで";
-            return total>=ExplorationDeckRules.RequiredCards?"デッキ30マイまで":null;
+            if(!adding)return count<=0?"編成0枚":null;
+            if(!defined)return "定義未解決";
+            if(count>=owned)return "所持"+owned+"枚まで";
+            return total>=ExplorationDeckRules.RequiredCards?"デッキ30枚まで":null;
         }
 
         // 編集状態の案内だけ。dirty/使用中の判断と保存は呼出側Sessionに残す。
@@ -1102,7 +1102,7 @@ namespace Olca.Presentation.Dungeon
             Text("DepartureOwnedHeading","所持",775,190,140,36,22);
             // 共通の構築判定は保ち、探索画面の案内だけ用途へ揃える。
             string conditionText=explorationDeckLibrary?error?.Replace("出撃デッキ","探索デッキ"):error;
-            AddOverflowTextDetails(Text("DepartureValidation", conditionText ?? (explorationDeckLibrary?"この30枚を保存できます。使用中の編集はヘンセイチテンからデるとハンエイします。":"この20枚で出撃できます。"), 0, 235, 1750, 60, 25),"ヘンセイのカクニン");
+            AddOverflowTextDetails(Text("DepartureValidation", conditionText ?? (explorationDeckLibrary?"この30枚を保存できます。使用中の編集は編成地点を出ると反映します。":"この20枚で出撃できます。"), 0, 235, 1750, 60, 25),"編成の確認");
             const int rows = 6; int pages = Math.Max(1, (profile.Owned.Length + rows - 1) / rows); departurePage = Math.Min(departurePage, pages - 1);
             for (int row = 0; row < rows && departurePage * rows + row < profile.Owned.Length; row++) {
                 int index = departurePage * rows + row; var owned = profile.Owned[index]; var option = options[index];
@@ -1114,7 +1114,7 @@ namespace Olca.Presentation.Dungeon
                 rowText.alignment=TextAnchor.MiddleLeft;
                 if(NeedsTextDetails(rowText)){
                     rowText.rectTransform.sizeDelta-=new Vector2(180,0);rowText.rectTransform.anchoredPosition-=new Vector2(90,0);
-                    TextDetailsButton("DepartureRow_"+index+"Details",Olca.Presentation.CustomScreen.CustomDisplay.Katakana(fullRow),"編成情報",35,y,140,50);
+                    TextDetailsButton("DepartureRow_"+index+"Details",fullRow,"編成情報",35,y,140,50);
                 }
                 var metrics=Text("DeparturePerformance_"+index,option==null?"定義未解決":$"威力 {CollectionDisplay.PowerText(option)}",-410,y-22,700,36,22);metrics.alignment=TextAnchor.MiddleLeft;
                 var quantity=Text("DepartureDraftQuantity_"+index,count.ToString(),515,y,64,50,28);quantity.resizeTextForBestFit=true;quantity.resizeTextMinSize=18;quantity.resizeTextMaxSize=28;
@@ -1125,7 +1125,7 @@ namespace Olca.Presentation.Dungeon
                 if(explorationDeckLibrary){
                     string plus=add.IsInteractable()?null:ExplorationChangeReason(pending,option!=null,count,owned.Count,draft.Count,true),minus=remove.IsInteractable()?null:ExplorationChangeReason(pending,option!=null,count,owned.Count,draft.Count,false);
                     string reason=plus!=null&&plus==minus?"＋／−: "+plus:string.Join(" / ",new[]{plus==null?null:"＋: "+plus,minus==null?null:"−: "+minus}.Where(value=>value!=null));
-                    if(reason.Length>0){metrics.text=(option==null?"テイギミカイケツ":metrics.text)+"  /  "+reason;metrics.fontSize=20;metrics.resizeTextForBestFit=true;metrics.resizeTextMinSize=17;metrics.resizeTextMaxSize=20;metrics.rectTransform.sizeDelta=new Vector2(850,36);metrics.rectTransform.anchoredPosition=new Vector2(-335,y-22);}
+                    if(reason.Length>0){metrics.text=(option==null?"定義未解決":metrics.text)+"  /  "+reason;metrics.fontSize=20;metrics.resizeTextForBestFit=true;metrics.resizeTextMinSize=17;metrics.resizeTextMaxSize=20;metrics.rectTransform.sizeDelta=new Vector2(850,36);metrics.rectTransform.anchoredPosition=new Vector2(-335,y-22);}
                 }
             }
             if (profile.Owned.Length == 0) Text("NoDepartureOwned", "所持カードがありません。スターターは自動付与しません。", 0, 80, 1750, 100, 28);
@@ -1216,8 +1216,8 @@ namespace Olca.Presentation.Dungeon
             else if(NeedsTextDetails(help))AddOverflowTextDetails(help,"保存デッキの説明");
             const int rows=5;int pages=Math.Max(1,(decks.Length+rows-1)/rows);savedDeckPage=Math.Min(savedDeckPage,pages-1);
             if(explorationDeckLibrary&&decks.Length>0){
-                Text("SavedDeckNameHeading","デッキのナマエ",-470,235,700,36,22).alignment=TextAnchor.MiddleLeft;
-                Text("SavedDeckCountHeading","マイスウ",-20,235,140,36,22);
+                Text("SavedDeckNameHeading","デッキ名",-470,235,700,36,22).alignment=TextAnchor.MiddleLeft;
+                Text("SavedDeckCountHeading","枚数",-20,235,140,36,22);
             }
             for(int n=0;n<rows&&savedDeckPage*rows+n<decks.Length;n++){var d=decks[savedDeckPage*rows+n];float y=190-n*85;bool active=d.Id==profile.EquippedDeckId;
                 var row=Text("SavedDeckRow_"+d.Id,explorationDeckLibrary?(active?"［使用中］ ":"")+d.Name:(active?"［装備中］ ":"")+d.Name+"　"+d.Cards.Length+"枚",-470,y,700,70,25);row.supportRichText=false;
@@ -1229,12 +1229,13 @@ namespace Olca.Presentation.Dungeon
                     var line=rule.GetComponent<Image>();line.color=new Color(.35f,.77f,.85f,.18f);line.raycastTarget=false;
                     var lr=(RectTransform)rule.transform;lr.anchorMin=new Vector2(0,.5f);lr.anchorMax=new Vector2(1,.5f);lr.anchoredPosition=new Vector2(0,y-42);lr.sizeDelta=new Vector2(-280,1);
                 }
-                if(!CanUseDeckName(d.Name)&&(explorationDeckLibrary||NeedsTextDetails(row))){
+                if(explorationDeckLibrary)row.rectTransform.sizeDelta=new Vector2(Mathf.Max(1,Mathf.Min(700,((RectTransform)content.transform).rect.width*.5f-250)),row.rectTransform.sizeDelta.y);
+                if(NeedsTextDetails(row)||explorationDeckLibrary&&!CanUseDeckName(d.Name)){
                     row.rectTransform.sizeDelta-=new Vector2(180,0);row.rectTransform.anchoredPosition-=new Vector2(90,0);
-                    TextDetailsButton("SavedDeckName_"+d.Id+"Details",row.text,"デッキのナマエ",-210,y,140,50);
+                    TextDetailsButton("SavedDeckName_"+d.Id+"Details",row.text,"デッキ名",-210,y,140,50);
                 }
                 if(!explorationDeckLibrary)Button("EquipDeck_"+d.Id,"装備",30,y,160,60,()=>equip(d.Id)).interactable=!pending&&!active;
-                else if(equip!=null)Button("EquipDeck_"+d.Id,active?"シヨウチュウ":"シヨウ",450,y,160,60,()=>equip(d.Id)).interactable=!pending&&!active&&d.Cards.Length==ExplorationDeckRules.RequiredCards;
+                else if(equip!=null)Button("EquipDeck_"+d.Id,active?"使用中":"使用",450,y,160,60,()=>equip(d.Id)).interactable=!pending&&!active&&d.Cards.Length==ExplorationDeckRules.RequiredCards;
                 Button("EditDeck_"+d.Id,"編集",240,y,160,60,()=>edit(d.Id)).interactable=!pending;
                 if(!explorationDeckLibrary)Button("CloneDeck_"+d.Id,"複製",450,y,160,60,()=>clone(d.Id)).interactable=!pending;
                 Button("DeleteDeck_"+d.Id,"削除",660,y,160,60,()=>delete(d.Id)).interactable=!pending&&!active;}

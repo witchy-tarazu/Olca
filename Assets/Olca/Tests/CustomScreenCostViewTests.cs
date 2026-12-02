@@ -368,7 +368,7 @@ namespace Olca.Tests
         }
         [TestCase(false)][TestCase(true)] public void 入口からの攻略保存デッキは戻る先を明示し旧閉鎖を再実行しない(bool pending)
         {
-            var root=new GameObject("PrepareDeckBack",typeof(RectTransform));try{var view=root.AddComponent<ClearReturnView>();view.Initialize(Resources.Load<Font>("OlcaUI/MenuText"),null,null,null,null);int closed=0;void Draw(){view.RenderSavedDeckMenu(new ClearReturnProfile(),null,pending,()=>{},_=>{},_=>{},_=>{},_=>{},()=>closed++,()=>{},closeLabel:"シュツゲキサキへモドる");}Draw();var b=root.GetComponentsInChildren<Button>().Single(x=>x.name=="CloseSavedDeckMenu");Assert.AreEqual(!pending,b.interactable);StringAssert.Contains("シュツゲキサキ",b.GetComponentInChildren<Text>().text);var old=b.onClick;Draw();old.Invoke();Assert.AreEqual(0,closed);root.GetComponentsInChildren<Button>().Single(x=>x.name=="CloseSavedDeckMenu").onClick.Invoke();Assert.AreEqual(pending?0:1,closed);}finally{Object.DestroyImmediate(root);}
+            var root=new GameObject("PrepareDeckBack",typeof(RectTransform));try{var view=root.AddComponent<ClearReturnView>();view.Initialize(Resources.Load<Font>("OlcaUI/MenuText"),null,null,null,null);int closed=0;void Draw(){view.RenderSavedDeckMenu(new ClearReturnProfile(),null,pending,()=>{},_=>{},_=>{},_=>{},_=>{},()=>closed++,()=>{},closeLabel:"出撃先へ戻る");}Draw();var b=root.GetComponentsInChildren<Button>().Single(x=>x.name=="CloseSavedDeckMenu");Assert.AreEqual(!pending,b.interactable);StringAssert.Contains("出撃先",b.GetComponentInChildren<Text>().text);var old=b.onClick;Draw();old.Invoke();Assert.AreEqual(0,closed);root.GetComponentsInChildren<Button>().Single(x=>x.name=="CloseSavedDeckMenu").onClick.Invoke();Assert.AreEqual(pending?0:1,closed);}finally{Object.DestroyImmediate(root);}
         }
 
         [TestCase(1920f,1)][TestCase(1920f,5)][TestCase(1920f,7)]
@@ -418,15 +418,15 @@ namespace Olca.Tests
                 CollectionAssert.AreEqual(before,Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(profile));Assert.AreEqual(0,saved);Assert.IsFalse(root.GetComponentsInChildren<Button>().Single(x=>x.name=="SaveNamedDeck").IsInteractable());
             }finally{UnityEngine.Object.DestroyImmediate(root);}
         }
-        [TestCase(false,true,4,0,29,true,false,"ヘンセイ0マイ")]
-        [TestCase(false,true,4,4,29,false,true,"ショジ4マイまで")]
-        [TestCase(false,true,4,3,30,false,true,"デッキ30マイまで")]
+        [TestCase(false,true,4,0,29,true,false,"編成0枚")]
+        [TestCase(false,true,4,4,29,false,true,"所持4枚まで")]
+        [TestCase(false,true,4,3,30,false,true,"デッキ30枚まで")]
         [TestCase(false,true,4,3,29,true,true,null)]
         [TestCase(true,true,4,3,29,false,false,"保存の再試行待ち")]
-        [TestCase(false,false,4,3,29,false,true,"テイギミカイケツ")]
-        [TestCase(false,false,4,0,29,false,false,"ヘンセイ0マイ")]
-        [TestCase(false,true,0,0,0,false,false,"ショジ0マイまで")]
-        [TestCase(false,true,4,4,30,false,true,"ショジ4マイまで")]
+        [TestCase(false,false,4,3,29,false,true,"定義未解決")]
+        [TestCase(false,false,4,0,29,false,false,"編成0枚")]
+        [TestCase(false,true,0,0,0,false,false,"所持0枚まで")]
+        [TestCase(false,true,4,4,30,false,true,"所持4枚まで")]
         public void 探索増減の無効理由は既存のButton可否と一致し編成や保存を変更しない(bool pending,bool defined,int owned,int count,int total,bool canAdd,bool canRemove,string reason)
         {
             var root=new GameObject("ExplorationChangeReason",typeof(RectTransform));try{
@@ -440,8 +440,8 @@ namespace Olca.Tests
         [Test] public void 探索増減案内はmenuの現在割当を使い入力欄と保存再試行中を区別する()
         {
             var bindings=new Dictionary<(string,string,string),string>{{("gamepad","menu","Decide"),"North"},{("gamepad","menu","Cancel"),"West"}};var profile=new InputBindingProfile(bindings,bindings.Keys);
-            string pad=ClearReturnView.ExplorationDeckGuideText(profile,true);StringAssert.Contains(Olca.Unity.UnityInputProvider.GamepadBindingLabel("North"),pad);StringAssert.Contains(Olca.Unity.UnityInputProvider.GamepadBindingLabel("West"),pad);StringAssert.Contains("エラんで",pad);StringAssert.Contains("1マイずつ",pad);var keyboard=ClearReturnView.ExplorationDeckGuideText(profile,false);StringAssert.Contains("Enter",keyboard);StringAssert.Contains("Esc",keyboard);
-            StringAssert.DoesNotContain("ケッテイ",ClearReturnView.ExplorationDeckGuideText(profile,false,true));StringAssert.DoesNotContain("モドる",ClearReturnView.ExplorationDeckGuideText(profile,true,false,true));
+            string pad=ClearReturnView.ExplorationDeckGuideText(profile,true);StringAssert.Contains(Olca.Unity.UnityInputProvider.GamepadBindingLabel("North"),pad);StringAssert.Contains(Olca.Unity.UnityInputProvider.GamepadBindingLabel("West"),pad);StringAssert.Contains("選んで",pad);StringAssert.Contains("1枚ずつ",pad);var keyboard=ClearReturnView.ExplorationDeckGuideText(profile,false);StringAssert.Contains("Enter",keyboard);StringAssert.Contains("Esc",keyboard);
+            StringAssert.DoesNotContain("決定",ClearReturnView.ExplorationDeckGuideText(profile,false,true));StringAssert.DoesNotContain("戻る",ClearReturnView.ExplorationDeckGuideText(profile,true,false,true));
         }
         [TestCase(1920f,1080f)][TestCase(1662.77f,1247.08f)][TestCase(2199.64f,942.70f)]
         public void 探索編成の三行案内と状態は実メニューフォントで欠けず画面内に収まる(float width,float height)
@@ -700,7 +700,7 @@ namespace Olca.Tests
                     if(departure)view.RenderOwnedDeparture(profile,new[]{card},new[]{card},null,true,(_,__)=>{},()=>{},_=>{},()=>{},false);else view.Render(profile,new ClearReturnData{Stage=ClearReturnStage.Returned},false,null);
                     host.GetComponentsInChildren<Button>().Single(b=>b.name==(departure?"DepartureDetails_0":"OwnedCardDetails_0")).onClick.Invoke();Assert.IsTrue(view.HasMenuModal);
                     viewport.sizeDelta=new Vector2(width,height);typeof(ClearReturnView).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Canvas.ForceUpdateCanvases();
-                    var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="ReadonlyCardTitle");var close=host.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseReadonlyCardDetails");RequireInside(viewport,title.rectTransform);RequireInside(viewport,(RectTransform)close.transform);Assert.AreSame(departure?font:Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),title.font);
+                    var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="ReadonlyCardTitle");var close=host.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseReadonlyCardDetails");RequireInside(viewport,title.rectTransform);RequireInside(viewport,(RectTransform)close.transform);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),title.font);
                     var scroll=host.GetComponentsInChildren<ScrollRect>().Single();Assert.IsFalse(scroll.horizontal);Assert.IsTrue(scroll.vertical);Assert.AreEqual(ScrollRect.MovementType.Clamped,scroll.movementType);Assert.Greater(title.transform.position.y-title.rectTransform.rect.height/2,scroll.viewport.position.y+scroll.viewport.rect.height/2);Assert.Greater(scroll.viewport.position.y-scroll.viewport.rect.height/2,close.transform.position.y+((RectTransform)close.transform).rect.height/2);
                     if(width==1920){Assert.AreEqual(450,viewport.InverseTransformPoint(title.transform.position).y,.1);Assert.AreEqual(-440,viewport.InverseTransformPoint(close.transform.position).y,.1);}
                     close.onClick.Invoke();Assert.IsFalse(view.HasMenuModal);Assert.AreEqual(1,profile.Owned.Single().Count);Assert.IsTrue(host.transform.Find(departure?"DepartureContents":"ReturnContents").gameObject.activeSelf);
@@ -878,7 +878,7 @@ namespace Olca.Tests
                 string error=string.Join("\n",Enumerable.Repeat("ホゾンエラーのながいセツメイ",40))+"\nサイゴのエラー";
                 void Render(string message)=>view.RenderSavedDeckMenu(p,message,pending,no,_=>no(),_=>no(),_=>no(),_=>no(),no,no,reload:no);
                 Render(error);var trigger=host.GetComponentsInChildren<Button>().Single(b=>b.name=="SavedDeckErrorDetails");var staleOpen=trigger.onClick;trigger.onClick.Invoke();Assert.IsTrue(view.HasMenuModal);
-                var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();StringAssert.EndsWith("サイゴのエラー",body.text);Assert.AreSame(font,body.font);Assert.IsFalse(body.supportRichText);Assert.IsNull(body.GetComponent<CardAttackPropertyIcons>());
+                var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();StringAssert.EndsWith("サイゴのエラー",body.text);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),body.font);Assert.IsFalse(body.supportRichText);Assert.IsNull(body.GetComponent<CardAttackPropertyIcons>());
                 viewport.sizeDelta=new Vector2(width,height);typeof(ClearReturnView).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Canvas.ForceUpdateCanvases();Assert.GreaterOrEqual(scroll.content.rect.height,body.preferredHeight);scroll.verticalNormalizedPosition=0;Assert.AreEqual(0,scroll.verticalNormalizedPosition,.01f);
                 var close=host.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseReadonlyCardDetails");RequireInside(viewport,(RectTransform)close.transform);var staleClose=close.onClick;close.onClick.Invoke();RequireInside(viewport,(RectTransform)trigger.transform);
                 var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="SavedDeckTitle");RequireInside(viewport,title.rectTransform);Assert.AreEqual(title.text.Length,title.cachedTextGenerator.characterCountVisible);Assert.AreEqual(36,title.fontSize);Assert.IsFalse(title.resizeTextForBestFit);
@@ -922,7 +922,7 @@ namespace Olca.Tests
                 var host=new GameObject("SavedNameView",typeof(RectTransform));host.transform.SetParent(root.transform,false);var v=host.AddComponent<ClearReturnView>();var font=UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Font/JikiTourai.ttf");v.Initialize(font,_=>{},()=>{},()=>{},()=>{});int calls=0;System.Action no=()=>calls++;var name=string.Concat(Enumerable.Repeat("ながいデッキのなまえ",50))+"サイゴのナマエ";var p=new ClearReturnProfile{SavedDecks=new[]{new SavedDepartureDeck{Id="long",Name=name},new SavedDepartureDeck{Id="short",Name="テスト"}}};
                 void Render()=>v.RenderSavedDeckMenu(p,null,pending,no,_=>no(),_=>no(),_=>no(),_=>no(),no,no);
                 Render();var trigger=host.GetComponentsInChildren<Button>().Single(b=>b.name=="SavedDeckName_longDetails");Assert.IsFalse(host.GetComponentsInChildren<Button>().Any(b=>b.name=="SavedDeckName_shortDetails"));RequireSeparateButtons(host);RequireInside(viewport,(RectTransform)trigger.transform);var staleOpen=trigger.onClick;trigger.onClick.Invoke();
-                var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();StringAssert.Contains(name,body.text);Assert.AreSame(font,body.font);Assert.IsFalse(body.supportRichText);Assert.GreaterOrEqual(scroll.content.rect.height,body.preferredHeight);RequireReadingEnd(scroll,body);
+                var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();StringAssert.Contains(name,body.text);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),body.font);Assert.IsFalse(body.supportRichText);Assert.GreaterOrEqual(scroll.content.rect.height,body.preferredHeight);RequireReadingEnd(scroll,body);
                 var close=host.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseReadonlyCardDetails");var staleClose=close.onClick;close.onClick.Invoke();Render();staleOpen.Invoke();staleClose.Invoke();Assert.IsFalse(v.HasMenuModal);Assert.AreEqual(0,calls);Assert.AreEqual(name,p.SavedDecks[0].Name);
             }finally{Object.DestroyImmediate(root);}
         }
@@ -949,7 +949,7 @@ namespace Olca.Tests
                 var host=new GameObject("NameEditView",typeof(RectTransform));host.transform.SetParent(root.transform,false);var v=host.AddComponent<ClearReturnView>();var font=UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Font/JikiTourai.ttf");v.Initialize(font,_=>{},()=>{},()=>{},()=>{});string original="<b>"+string.Concat(Enumerable.Repeat("ながいデッキのなまえ",25))+"サイゴ</b>",draft=original;int renamed=0,actions=0;System.Action no=()=>actions++;
                 var extras=new System.Collections.Generic.List<Button>();foreach(bool left in new[]{true,false}){var o=new GameObject("Toolbar",typeof(RectTransform),typeof(Button));o.transform.SetParent(root.transform,false);var ar=(RectTransform)o.transform;ar.anchorMin=ar.anchorMax=new Vector2(left?0:1,1);ar.anchoredPosition=new Vector2(left?580:-310,-85);ar.sizeDelta=new Vector2(left?280:300,60);extras.Add(o.GetComponent<Button>());}v.ConfigureMenuNavigation(()=>extras);
                 void Render(bool discard)=>v.RenderOwnedDeparture(new ClearReturnProfile(),new Card[0],new Card[0],null,true,(_,__)=>no(),no,_=>no(),no,discard,save:no,deckName:draft,rename:value=>{draft=value;renamed++;},pending:pending,retrySave:no);
-                Render(false);Canvas.ForceUpdateCanvases();var input=host.GetComponentInChildren<InputField>();Assert.AreEqual(original,input.text);Assert.IsFalse(input.textComponent.supportRichText);Assert.AreSame(font,input.textComponent.font);Assert.IsNotNull(input.GetComponent<RectMask2D>());RequireInside(viewport,(RectTransform)input.transform);RequireInside((RectTransform)input.transform,input.textComponent.rectTransform);
+                Render(false);Canvas.ForceUpdateCanvases();var input=host.GetComponentInChildren<InputField>();Assert.AreEqual(original,input.text);Assert.IsFalse(input.textComponent.supportRichText);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),input.textComponent.font);Assert.IsNotNull(input.GetComponent<RectMask2D>());RequireInside(viewport,(RectTransform)input.transform);RequireInside((RectTransform)input.transform,input.textComponent.rectTransform);
                 var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="DepartureTitle");Assert.AreEqual(title.text.Length,title.cachedTextGenerator.characterCountVisible);RequireInside(viewport,title.rectTransform);
                 var oldName=input.onValueChanged;var oldSave=host.GetComponentsInChildren<Button>().Single(b=>b.name=="SaveNamedDeck").onClick;oldName.Invoke("<b>ひらがなABC</b>");Assert.AreEqual(pending?original:"<b>ひらがなABC</b>",draft);Assert.AreEqual(pending?0:1,renamed);
                 Render(true);var oldResume=host.GetComponentsInChildren<Button>().Single(b=>b.name=="KeepEditingDeparture").onClick;oldName.Invoke("フルイナマエ");oldSave.Invoke();Assert.AreEqual(pending?0:1,renamed);Assert.AreEqual(0,actions);
@@ -994,7 +994,7 @@ namespace Olca.Tests
                 Render();Canvas.ForceUpdateCanvases();RequireSeparateButtons(host);Assert.IsFalse(host.GetComponentsInChildren<Button>().Single(b=>b.name=="DepartureDetails_1").interactable);Assert.IsFalse(host.GetComponentsInChildren<Button>().Any(b=>b.name=="DepartureRow_2Details"));
                 var row=host.GetComponentsInChildren<Text>().Single(t=>t.name=="DepartureCard_2");var details=host.GetComponentsInChildren<Button>().Single(b=>b.name=="DepartureDetails_2");var corners=new Vector3[4];row.rectTransform.GetWorldCorners(corners);var right=corners.Max(p=>p.x);((RectTransform)details.transform).GetWorldCorners(corners);Assert.Less(right,corners.Min(p=>p.x));
                 foreach(string triggerName in new[]{"DepartureValidationDetails","DepartureRow_0Details","DepartureRow_1Details"}){
-                    var trigger=host.GetComponentsInChildren<Button>().Single(b=>b.name==triggerName);RequireInside(viewport,(RectTransform)trigger.transform);var oldOpen=trigger.onClick;trigger.onClick.Invoke();var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();StringAssert.Contains(triggerName=="DepartureValidationDetails"?"サイゴのエラー":"サイゴのナマエ",body.text);if(triggerName=="DepartureRow_1Details")StringAssert.Contains("テイギミカイケツ",body.text);Assert.IsNull(body.GetComponent<CardAttackPropertyIcons>());Assert.GreaterOrEqual(scroll.content.rect.height,body.preferredHeight);scroll.verticalNormalizedPosition=0;
+                    var trigger=host.GetComponentsInChildren<Button>().Single(b=>b.name==triggerName);RequireInside(viewport,(RectTransform)trigger.transform);var oldOpen=trigger.onClick;trigger.onClick.Invoke();var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();StringAssert.Contains(triggerName=="DepartureValidationDetails"?"サイゴのエラー":"サイゴのナマエ",body.text);if(triggerName=="DepartureRow_1Details")StringAssert.Contains("定義未解決",body.text);Assert.IsNull(body.GetComponent<CardAttackPropertyIcons>());Assert.GreaterOrEqual(scroll.content.rect.height,body.preferredHeight);scroll.verticalNormalizedPosition=0;
                     var close=host.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseReadonlyCardDetails");var oldClose=close.onClick;close.onClick.Invoke();Render();oldOpen.Invoke();oldClose.Invoke();Assert.IsFalse(v.HasMenuModal);Assert.AreEqual(0,calls);
                 }
                 if(pending){var menu=(Olca.Unity.MenuPadScope)typeof(ClearReturnView).GetField("menu",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(v);Assert.AreEqual("RetrySavedDeckSave",menu.FocusName);}Assert.AreEqual(2,profile.Owned[0].Count);
@@ -1281,7 +1281,7 @@ namespace Olca.Tests
                 for(int repeat=0;repeat<2;repeat++){
                     view.RenderOwnedDeparture(profile,options,options,null,true,(_,__)=>{},()=>{},_=>closed++,()=>{},mode==2,save:()=>{},deckName:"ひらがなテスト",rename:_=>{},pending:mode==1,retrySave:()=>{});
                     foreach(var button in host.GetComponentsInChildren<Button>())RequireInside(viewport,(RectTransform)button.transform);RequireSeparateButtons(host);
-                    var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="DepartureTitle");RequireInside(viewport,title.rectTransform);Assert.AreSame(font,title.font);
+                    var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="DepartureTitle");RequireInside(viewport,title.rectTransform);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),title.font);
                     if(mode!=2){var input=host.GetComponentInChildren<InputField>();var rules=host.GetComponentsInChildren<Text>().Single(t=>t.name=="DepartureRules");var valid=host.GetComponentsInChildren<Text>().Single(t=>t.name=="DepartureValidation");float scale=host.transform.Find("DepartureContents").localScale.y;Assert.Greater(title.transform.position.y-title.rectTransform.rect.height*scale/2,input.transform.position.y+((RectTransform)input.transform).rect.height*scale/2);Assert.Greater(input.transform.position.y-((RectTransform)input.transform).rect.height*scale/2,rules.transform.position.y+rules.rectTransform.rect.height*scale/2);Assert.Greater(rules.transform.position.y-rules.rectTransform.rect.height*scale/2,valid.transform.position.y+valid.rectTransform.rect.height*scale/2);Assert.AreEqual("ひらがなテスト",input.text);Assert.AreEqual(mode!=1,input.interactable);}
                     if(mode==0)host.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseOwnedDeparture").onClick.Invoke();
                     if(width==1920)Assert.AreEqual(Vector3.one,(mode==2?host.GetComponentInChildren<Olca.Presentation.Management.ConfirmationDialog>().transform.Find("DepartureDiscardContents"):host.transform.Find("DepartureContents")).localScale);
@@ -1324,7 +1324,7 @@ namespace Olca.Tests
                         viewport.sizeDelta=size;Canvas.ForceUpdateCanvases();typeof(ClearReturnView).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Canvas.ForceUpdateCanvases();RequireReadingGap();
                     }
                     Assert.AreNotEqual(UiLook.Surface,host.GetComponent<Image>().color,"一覧だけを読み面へ切り替える");
-                    var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="SavedDeckTitle");RequireInside(viewport,title.rectTransform);Assert.AreSame(font,title.font);
+                    var title=host.GetComponentsInChildren<Text>().Single(t=>t.name=="SavedDeckTitle");RequireInside(viewport,title.rectTransform);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),title.font);
                     var help=host.GetComponentsInChildren<Text>().Single(t=>t.name=="SavedDeckHelp");RequireInside(viewport,help.rectTransform);Assert.Less(help.rectTransform.position.y+help.rectTransform.rect.height/2,title.rectTransform.position.y-title.rectTransform.rect.height/2);var error=host.GetComponentsInChildren<Text>().Single(t=>t.name=="SavedDeckError");RequireInside(viewport,error.rectTransform);Assert.AreEqual(repeat==0,string.IsNullOrEmpty(error.text));Assert.AreEqual(repeat!=0,string.IsNullOrEmpty(help.text));
 
                     var close=host.GetComponentsInChildren<Button>().Single(t=>t.name=="CloseSavedDeckMenu");Assert.AreEqual(!pending,close.interactable);if(!pending)close.onClick.Invoke();
@@ -3143,6 +3143,38 @@ namespace Olca.Tests
             var root=new GameObject("MixedName506",typeof(RectTransform));((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var v=View(root);int calls=0;
             try{string name=string.Concat(Enumerable.Repeat(Mixed,30));v.RenderStyleSelection(new[]{name},new[]{true},0,_=>calls++,()=>calls++,()=>calls++,false,null,()=>calls++,current:0);var method=typeof(ClearReturnView).GetMethod("ManagementShortName",BindingFlags.Instance|BindingFlags.NonPublic);var elements=System.Globalization.StringInfo.ParseCombiningCharacters(name);Assert.AreEqual(name.Substring(0,elements[18])+"…",method.Invoke(v,new object[]{name,18}));var b=root.GetComponentsInChildren<Button>().Single(x=>x.name=="StyleSelectionSummaryDetails");b.onClick.Invoke();var text=root.GetComponentsInChildren<Text>().Single(x=>x.name=="ReadonlyCardPerformance");StringAssert.Contains(name,text.text);root.GetComponentsInChildren<Button>().Single(x=>x.name=="CloseReadonlyCardDetails").onClick.Invoke();Assert.IsFalse(v.HasMenuModal);Assert.AreEqual("StyleSelectionSummaryDetails",((Olca.Unity.MenuPadScope)typeof(ClearReturnView).GetField("menu",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(v)).FocusName);Assert.AreEqual(0,calls);
             }finally{Dispose(root,v);}
+        }
+    }
+}
+
+namespace Olca.Tests
+{
+    public sealed class ManagementJapanese507Tests
+    {
+        [TestCase(true)] [TestCase(false)]
+        public void 進行確認507は漢字の実グリフを行間で接触させず共有factoryを変えない(bool title)
+        {
+            var root=new GameObject("Progress507",typeof(RectTransform));var factory=new Olca.Presentation.Management.GameplayPanelFactory(root.transform,Resources.Load<Font>("OlcaUI/MenuText"),_=>{});var panel=new GameObject("Dialog",typeof(RectTransform),typeof(Image));panel.transform.SetParent(root.transform,false);var dialog=panel.AddComponent<Olca.Presentation.Management.ProgressActionDialog>();
+            try{dialog.Initialize(factory);if(title)dialog.ConfigureTitlePresentation(factory);else dialog.ConfigureProgressPresentation(factory);var text=dialog.Message;Assert.AreEqual("LINESeedJP-Bold",text.font.name);Assert.AreEqual(1f,text.lineSpacing);using(var g=new TextGenerator()){g.Populate("進行を初期化\n所持カードを確認\n操作設定を保持",text.GetGenerationSettings(new Vector2(1300,430)));Assert.AreEqual(3,g.lineCount);var rows=new List<List<Rect>>();var boxes=new List<Rect>();for(int i=0;i+3<g.verts.Count;i+=4){var q=g.verts.Skip(i).Take(4).Select(v=>v.position).ToArray();var b=Rect.MinMaxRect(q.Min(v=>v.x),q.Min(v=>v.y),q.Max(v=>v.x),q.Max(v=>v.y));if(b.width>.01f&&b.height>.01f)boxes.Add(b);}foreach(var b in boxes.OrderByDescending(b=>b.center.y)){if(rows.Count==0||rows.Last()[0].center.y-b.center.y>text.fontSize*.5f)rows.Add(new List<Rect>());rows.Last().Add(b);}Assert.AreEqual(3,rows.Count);for(int i=1;i<3;i++)Assert.Greater(rows[i-1].Min(b=>b.yMin)-rows[i].Max(b=>b.yMax),.1f);}
+                var legacy=factory.Label("OtherLabel",root.transform,Vector2.zero,Vector2.zero,new Vector2(100,100));Assert.AreSame(factory.Font,legacy.font);
+            }finally{Object.DestroyImmediate(root);}
+        }
+        [TestCase(1920,true)] [TestCase(1440,true)] [TestCase(1920,false)] [TestCase(1440,false)]
+        public void 保存デッキ507は原文と使用中を保持し切れる名前だけ全文から読める(int width,bool exploration)
+        {
+            var root=new GameObject("Saved507",typeof(RectTransform));((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var v=root.AddComponent<ClearReturnView>();v.Initialize(UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/Font/JikiTourai.ttf"),_=>{},()=>{},()=>{},()=>{});int calls=0;
+            try{
+                if(exploration)v.ConfigureExplorationDeckLibrary();string name=new string('ヴ',16);bool accepted=v.CanUseDeckName(name);Assert.IsTrue(accepted,"既存の16文字要素・680計測で受理される名前");var p=new ClearReturnProfile{SavedDecks=new[]{new SavedDepartureDeck{Id="same",Name=name}},EquippedDeckId="same"};
+                v.RenderSavedDeckMenu(p,null,false,()=>calls++,_=>calls++,_=>calls++,_=>calls++,_=>calls++,()=>calls++,()=>calls++);Canvas.ForceUpdateCanvases();
+                var row=root.GetComponentsInChildren<Text>().Single(t=>t.name=="SavedDeckRow_same");StringAssert.Contains(name,row.text);StringAssert.Contains(exploration?"使用中":"装備中",row.text);Assert.AreEqual("LINESeedJP-Bold",row.font.name);Assert.AreEqual(accepted,v.CanUseDeckName(name));
+                using(var generator=new TextGenerator()){var settings=row.GetGenerationSettings(row.rectTransform.rect.size);generator.Populate(row.text,settings);if(generator.characterCountVisible<row.text.Length){var details=root.GetComponentsInChildren<Button>().Single(b=>b.name=="SavedDeckName_sameDetails");details.onClick.Invoke();var scroll=root.GetComponentInChildren<ScrollRect>();StringAssert.Contains(name,scroll.content.GetComponent<Text>().text);root.GetComponentsInChildren<Button>().Single(b=>b.name=="CloseReadonlyCardDetails").onClick.Invoke();Assert.IsFalse(v.HasMenuModal);}}
+                Assert.AreEqual(name,p.SavedDecks[0].Name);Assert.AreEqual("same",p.EquippedDeckId);Assert.AreEqual(0,calls);
+            }finally{typeof(ClearReturnView).GetMethod("OnDestroy",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(v,null);Object.DestroyImmediate(root);}
+        }
+        [Test] public void タイトル507の操作案内は割当キーを保ち確認と取消を漢字で表示する()
+        {
+            var bindings=new Dictionary<(string,string,string),string>{{("gamepad","menu","Decide"),"North"},{("gamepad","menu","Cancel"),"West"}};var profile=new InputBindingProfile(bindings,bindings.Keys);
+            string guide=Olca.Presentation.Management.BootstrapTitleView.InputGuideText(profile,true);StringAssert.Contains("確認画面で",guide);StringAssert.Contains(Olca.Unity.UnityInputProvider.GamepadBindingLabel("North"),guide);StringAssert.Contains(Olca.Unity.UnityInputProvider.GamepadBindingLabel("West"),guide);StringAssert.Contains("Esc : 取消",Olca.Presentation.Management.BootstrapTitleView.InputGuideText(profile,false,true));StringAssert.DoesNotContain("取消",Olca.Presentation.Management.BootstrapTitleView.InputGuideText(profile,true,true,false));
         }
     }
 }
