@@ -4442,7 +4442,7 @@ namespace Olca.Tests.Integration
             c.SetUserPaused(true); KeyboardButton(c, "OwnedCardsButton");
             Assert.IsFalse(((UnityEngine.GameObject)Get(c,"pauseOverlay")).activeSelf, "透過一覧の背後へメニューを重ねない");
             var view = (Olca.Presentation.Dungeon.ClearReturnView)Get(c, "clearReturnView");
-            Assert.IsTrue(view.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text.Contains("1/4マイ")));
+            Assert.IsTrue(view.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text.Contains("1/4枚")));
             Assert.IsFalse(view.GetComponentsInChildren<UnityEngine.UI.Button>(true).Any(b => b.name == "NextDeparture" && b.gameObject.activeSelf));
             KeyboardButton(c, "CloseOwnedCards"); Assert.IsTrue(c.IsUserPaused); Assert.IsTrue(((UnityEngine.GameObject)Get(c,"pauseOverlay")).activeSelf); c.SetUserPaused(false);
             c = route ? Start() : Start(configure: setup);

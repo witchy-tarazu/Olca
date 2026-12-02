@@ -277,8 +277,14 @@ namespace Olca.Presentation.Dungeon
         private void BeginRender(){outsideDepartureGuide=null;explorationOperationGuide=null;explorationGuidePending=false;explorationEditingState=null;shopGuide=null;if(ensureManagedVisible!=null&&ManagementContext?.IsCurrent!=true){ensureManagedVisible();if(ManagementContext?.IsCurrent!=true)throw new InvalidOperationException("帰還画面の管理contextがありません");}StopMenu();}
         private bool CanOperateView=>this!=null&&gameObject.activeInHierarchy&&(ensureManagedVisible==null||ManagementContext?.IsCurrent==true&&!ManagementContext.DialogBlocksInput);
         private Font font;
-        // Homeの出撃導線だけを移行する。バトル中Customや他の帰還画面は既存表示を保つ。
+        // 明示した管理画面だけ原文で表示する。Custom・戦闘の共通書体には波及しない。
         private bool NaturalDepartureMenu => content!=null&&content.name=="DungeonSelectionContents";
+        private bool NaturalManagementText => content!=null&&content.name is "DungeonSelectionContents" or "ReturnContents" or "TokenExchangeContents" or "StyleSelectionContents";
+        private string ManagementShortName(string value,int maximum)
+        {
+            if(!NaturalManagementText)return CustomizationMenuElements.ShortName(value,maximum);
+            string display=value??"";var elements=System.Globalization.StringInfo.ParseCombiningCharacters(display);return elements.Length>maximum?display.Substring(0,elements[maximum])+"…":display;
+        }
         private Font DepartureMenuFont => Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font;
         private Action<int> toggle;
         private Action confirm, finish, retry, depart, closeCollection, editOwnedDeparture, savedDeckMenu, selectDungeon, selectStyle, openExchange;
@@ -478,7 +484,7 @@ namespace Olca.Presentation.Dungeon
         private void OpenReadonlyText(string titleText,string value,string returnFocus,Card card=null)
         {
             if(content==null||HasMenuModal||!CanOperateView)return;var parent=content;var captured=ManagementContext;var back=menuBackSource;
-            var dialog=Olca.Presentation.Management.ReadOnlyDetailsDialog.Create(transform,font,titleText,value,parent.name=="CardCollectionContents"||parent.name=="RecipeResultDetails",card,NaturalDepartureMenu);
+            var dialog=Olca.Presentation.Management.ReadOnlyDetailsDialog.Create(transform,font,titleText,value,parent.name=="CardCollectionContents"||parent.name=="RecipeResultDetails",card,NaturalManagementText);
             dialog.Closed+=()=>{if(!SameDialogParent(parent,captured))return;SetMenu(parent.transform,back,returnFocus,true);FocusCurrentContent(returnFocus);};StartDialog(dialog,parent,false);
         }
         private void CollectionContent(string name)
@@ -581,7 +587,7 @@ namespace Olca.Presentation.Dungeon
             var heading=Text("Title", blocked && flow != null && flow.Outcome != RunReturnOutcome.Cleared ? "敗北・撤退の帰還を保存できません" : collectionOnly ? "所持カード・成長" : flow == null ? "進行データの確認" : flow.Stage == ClearReturnStage.Choosing ? "持ち帰りカードを選択" :
                 flow.Stage == ClearReturnStage.Awarded ? (settlementPending?"クリア結果は未確定です":"持ち帰り・経験値を反映しました") :
                 flow.Outcome == RunReturnOutcome.Defeated ? "敗北して帰還しました" : flow.Outcome == RunReturnOutcome.Retreated ? "撤退して帰還しました" : "帰還しました", 0, 455, 1680, 80, 36);heading.color=Color.white;
-            var status=Text("ReturnStatus",error??"",0,355,1680,60,24);status.color=Color.white;AddTrailingTextDetails(status,"ReturnStatusDetails","ホゾンのメッセージ");
+            var status=Text("ReturnStatus",error??"",0,355,1680,60,24);status.color=Color.white;AddTrailingTextDetails(status,"ReturnStatusDetails","保存のメッセージ");
             if (flow == null && !collectionOnly) {
                 Text("ReturnHelp", "進行データを確認できるまで、既存の保存を変更せず停止します。", 0, 100, 1700, 120, 28);
             } else if (!collectionOnly && flow.Stage == ClearReturnStage.Choosing) {
@@ -680,7 +686,7 @@ namespace Olca.Presentation.Dungeon
         private Button TextDetailsButton(string name,string value,string title,float x,float y,float width,float height)
         {
             var owner=content;
-            return Button(name,NaturalDepartureMenu?"全文":"ゼンブン",x,y,width,height,()=>{
+            return Button(name,NaturalManagementText?"全文":"ゼンブン",x,y,width,height,()=>{
                 if(this==null||owner==null||content!=owner||!owner.activeInHierarchy||readonlyDetails!=null)return;
                 OpenReadonlyText(title,value,name);
             });
@@ -713,7 +719,7 @@ namespace Olca.Presentation.Dungeon
         private void AddOverflowConditionDetails(Button row)
         {
             var label=row.GetComponentInChildren<UnityEngine.UI.Text>();if(!NeedsTextDetails(label))return;
-            var details=TextDetailsButton(row.name+"Details",label.text,NaturalDepartureMenu?"解放条件":"カイホウジョウケン",0,0,140,50);
+            var details=TextDetailsButton(row.name+"Details",label.text,NaturalManagementText?"解放条件":"カイホウジョウケン",0,0,140,50);
             details.transform.SetParent(row.transform,false);((RectTransform)details.transform).anchoredPosition=new Vector2(((RectTransform)row.transform).rect.width/2-102,0);
             label.rectTransform.sizeDelta-=new Vector2(180,0);label.rectTransform.anchoredPosition-=new Vector2(90,0);
         }
@@ -886,17 +892,17 @@ namespace Olca.Presentation.Dungeon
             gameObject.SetActive(true);CommerceSurface();CommerceFace("ExchangeHeader",-140,435,1480,145,true);CommerceFace("ExchangeFooter",0,-425,1760,245,true);
             Text("ExchangeTitle","トークン交換所",-220,465,1300,60,36).color=Color.white;
             Text("ExchangeTokens",$"所持 {profile.Tokens} トークン",-220,405,1300,50,32).color=Color.white;
-            var explanation=Text("ExchangeBalance",error??"永続所持へ交換 / ランダム商品は帰還時に更新。任意の再抽選はできません。",0,345,1750,65,24);explanation.color=Color.white;AddOverflowTextDetails(explanation,error==null?"コウカンのセツメイ":"ホゾンエラー");
+            var explanation=Text("ExchangeBalance",error??"永続所持へ交換 / ランダム商品は帰還時に更新。任意の再抽選はできません。",0,345,1750,65,24);explanation.color=Color.white;AddOverflowTextDetails(explanation,error==null?"交換の説明":"保存エラー");
             var offers=profile.ExchangeStock?.Offers??Array.Empty<ExchangeOfferData>();const int rows=5;int pages=Math.Max(1,(offers.Length+rows-1)/rows);exchangePage=Math.Min(exchangePage,pages-1);
             int shown=Math.Min(rows,Math.Max(0,offers.Length-exchangePage*rows));float bottom=shown>0?205-(shown-1)*90-70:50;CommerceFace("ExchangeBody",0,(310+bottom)/2,1760,310-bottom);
-            Text("ExchangeCardColumn","カード",-290,280,850,36,22).alignment=TextAnchor.MiddleLeft;Text("ExchangePriceColumn","カカク",330,280,260,36,22).alignment=TextAnchor.MiddleRight;Text("ExchangeStateColumn","ショジ / セイゲン",650,280,350,36,22).alignment=TextAnchor.MiddleRight;
+            Text("ExchangeCardColumn","カード",-290,280,850,36,22).alignment=TextAnchor.MiddleLeft;Text("ExchangePriceColumn","価格",330,280,260,36,22).alignment=TextAnchor.MiddleRight;Text("ExchangeStateColumn","所持 / 制限",650,280,350,36,22).alignment=TextAnchor.MiddleRight;
             for(int row=0;row<rows&&exchangePage*rows+row<offers.Length;row++){
                 var item=offers[exchangePage*rows+row];var ownedMatches=profile.Owned.Where(c=>c.Id==item.CardId&&c.Level==item.Level&&c.Name==item.Name&&c.Rarity==item.Rarity&&(item.CardDefinitionHash==null||c.DefinitionHash==item.CardDefinitionHash)).ToArray();int owned=ownedMatches.Length==1?ownedMatches[0].Count:0;
                 long total=(profile.ExchangeTotals??Array.Empty<ExchangePurchaseTotal>()).SingleOrDefault(t=>t.ProductId==item.Id)?.Count??0;
                 bool sold=item.Limit!=ExchangeLimit.Unlimited&&(item.Limit==ExchangeLimit.PerRefresh?item.Purchased:total)>=item.Maximum;
                 string limit=item.Limit==ExchangeLimit.Unlimited?"無制限":item.Limit==ExchangeLimit.PerRefresh?$"更新まで {item.Purchased}/{item.Maximum}":$"通算 {total}/{item.Maximum}";
                 float y=205-row*90;string state=selected==item.Id?"［選択中］ ":sold?"［売切れ］ ":"";
-                var b=Button("ExchangeOffer_"+item.Id,state+CustomizationMenuElements.ShortName(item.Name,36)+new string('★',(int)item.Level),0,y,1730,76,()=>choose(item.Id));
+                var b=Button("ExchangeOffer_"+item.Id,state+ManagementShortName(item.Name,36)+new string('★',(int)item.Level),0,y,1730,76,()=>choose(item.Id));
                 var name=b.GetComponentInChildren<UnityEngine.UI.Text>();name.supportRichText=false;name.alignment=TextAnchor.MiddleLeft;name.rectTransform.anchoredPosition=new Vector2(-290,0);name.rectTransform.sizeDelta=new Vector2(850,64);name.fontSize=28;name.resizeTextMaxSize=28;
                 string digits=item.Price.ToString();bool widePrice=digits.Length>12;var price=Text("ExchangeOfferPrice_"+item.Id,widePrice?digits+"\nトークン":digits+" トークン",widePrice?310:330,y,widePrice?300:260,52,30);price.alignment=TextAnchor.MiddleRight;price.resizeTextForBestFit=true;price.resizeTextMinSize=20;price.resizeTextMaxSize=30;
                 Text("ExchangeOfferOwned_"+item.Id,(item.Random?"ランダム":"固定")+" / 所持 "+owned+"/4",650,y+14,350,34,22).alignment=TextAnchor.MiddleRight;
@@ -912,7 +918,7 @@ namespace Olca.Presentation.Dungeon
             if(offers.Length==0)Text("ExchangeEmpty","交換商品はありません。",0,120,1500,130,30);
             var choice=offers.SingleOrDefault(o=>o.Id==selected);
             string help=choice==null?(offers.Length==0?"交換商品はありません。拠点へ戻ってください。":"商品を選んで確認してください。"):$"{choice.Price} トークンを支払い1枚獲得。"+(profile.Owned.Any(c=>c.Id==choice.CardId&&c.Level==choice.Level&&c.Count==4)?$"所持上限のため{choice.OverflowTokens}トークンへ変換。":!ClearReturnSession.CanExchange(profile,choice)?"トークン不足または売切れ。":"");
-            var confirmation=Text("ExchangeConfirmation",choice==null?help:choice.Name+"\n"+help,0,-355,1750,75,24);confirmation.color=Color.white;confirmation.supportRichText=false;AddOverflowTextDetails(confirmation,"コウカンナイヨウ");
+            var confirmation=Text("ExchangeConfirmation",choice==null?help:choice.Name+"\n"+help,0,-355,1750,75,24);confirmation.color=Color.white;confirmation.supportRichText=false;AddOverflowTextDetails(confirmation,"交換内容");
             Button("ConfirmTokenExchange","交換を確定",-560,-440,520,72,buy).interactable=!blocked&&ClearReturnSession.CanExchange(profile,choice);
             Button("CancelTokenExchange","選択取消",0,-440,520,72,cancel).interactable=!blocked&&selected!=null;
             Button("CloseTokenExchange","拠点へ戻る",560,-440,520,72,close).interactable=!blocked;
@@ -941,15 +947,15 @@ namespace Olca.Presentation.Dungeon
             if(content!=null){content.SetActive(false);if(UnityEngine.Application.isPlaying)Destroy(content);else DestroyImmediate(content);}
             content=new GameObject("StyleSelectionContents",typeof(RectTransform));content.transform.SetParent(transform,false);UseReferenceLayout();gameObject.SetActive(true);CommerceSurface();CommerceFace("StyleHeader",-140,440,1480,145,true);CommerceFace("StyleFooter",0,-420,1760,230,true);
             Text("StyleSelectionTitle","出撃スタイル",-220,465,1300,60,36).color=Color.white;
-            var help=Text("StyleSelectionHelp",error??"攻略中は固定。保存しても出撃は開始しません。",-220,397,1300,44,24);help.color=Color.white;if(error!=null||NeedsTextDetails(help))AddOverflowTextDetails(help,error==null?"スタイルのセツメイ":"ホゾンエラー");
+            var help=Text("StyleSelectionHelp",error??"攻略中は固定。保存しても出撃は開始しません。",-220,397,1300,44,24);help.color=Color.white;if(error!=null||NeedsTextDetails(help))AddOverflowTextDetails(help,error==null?"スタイルの説明":"保存エラー");
             bool hasCurrent=current>=0&&current<names.Length,hasCandidate=selected>=0&&selected<names.Length;
-            string currentName=hasCurrent?(names[current]??"ミトウロク"):"ミトウロク",candidateName=hasCandidate?(names[selected]??"ミトウロク"):"コウホなし";
+            string currentName=hasCurrent?(names[current]??"未登録"):"未登録",candidateName=hasCandidate?(names[selected]??"未登録"):"候補なし";
             const int rows=5;int pages=Math.Max(1,(names.Length+rows-1)/rows);stylePage=Math.Min(stylePage,pages-1);int shown=Math.Min(rows,Math.Max(0,names.Length-stylePage*rows));float bottom=shown>0?240-(shown-1)*95-69:120;float comparisonHeight=Mathf.Min(190,bottom+189);bool hasComparison=comparisonHeight>=75,same=hasCurrent&&hasCandidate&&current==selected;int shortLimit=comparisonHeight<130?26:36;
-            bool shortened=CustomizationMenuElements.ShortName(currentName,shortLimit)!=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(currentName)||CustomizationMenuElements.ShortName(candidateName,shortLimit)!=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(candidateName);
-            if(!hasComparison||shortened){CommerceFace("StyleSummaryHeader",0,330,1760,60,true);var summary=Text("StyleSelectionSummary",same?"現在とコウホは同じ: "+currentName:"現在: "+currentName+" / コウホ: "+candidateName,0,330,1700,44,23);summary.color=Color.white;summary.supportRichText=false;AddOverflowTextDetails(summary,"ゲンザイとコウホ");}
+            bool shortened=ManagementShortName(currentName,shortLimit)!=currentName||ManagementShortName(candidateName,shortLimit)!=candidateName;
+            if(!hasComparison||shortened){CommerceFace("StyleSummaryHeader",0,330,1760,60,true);var summary=Text("StyleSelectionSummary",same?"現在と候補は同じ: "+currentName:"現在: "+currentName+" / コウホ: "+candidateName,0,330,1700,44,23);summary.color=Color.white;summary.supportRichText=false;AddOverflowTextDetails(summary,"ゲンザイと候補");}
             CommerceFace("StyleBody",0,(295+bottom)/2,1760,295-bottom);
             for(int row=0;row<rows&&stylePage*rows+row<names.Length;row++){
-                int index=stylePage*rows+row;string state=!unlocked[index]?"［未解放］ ":current==index&&selected==index?"［現在・コウホ］ ":current==index?"［現在］ ":selected==index?"［コウホ］ ":"［選択］ ";
+                int index=stylePage*rows+row;string state=!unlocked[index]?"［未解放］ ":current==index&&selected==index?"［現在・候補］ ":current==index?"［現在］ ":selected==index?"［候補］ ":"［選択］ ";
                 var button=Button("StyleChoice_"+index,state+names[index],0,240-row*95,1450,78,()=>choose(index));InsetChoiceLabel(button);button.GetComponentInChildren<UnityEngine.UI.Text>().supportRichText=false;
                 if(!unlocked[index])AddOverflowConditionDetails(button);button.interactable=!blocked&&unlocked[index];if(selected==index){button.GetComponent<Image>().color=UiLook.Chosen;CustomizationMenuElements.SelectionMarker(button.transform,-710,58);}
             }
@@ -959,8 +965,8 @@ namespace Olca.Presentation.Dungeon
                 float y=(bottom-26-215)/2,top=y+comparisonHeight/2,low=y-comparisonHeight/2;
                 for(int role=0;role<2;role++){
                     float x=role==0?-440:440;bool candidate=role==1;CommerceFace(candidate?"StyleCandidatePanel":"StyleCurrentPanel",x,y,800,comparisonHeight,candidate);
-                    var label=Text(candidate?"StyleCandidateRole":"StyleCurrentRole",candidate?"コウホ / "+(!hasCandidate?"なし":!unlocked[selected]?"未解放":same?"現在と同じ":"ミホゾン"):"現在 / "+(hasCurrent?"保存済み":"未登録"),x,top-(comparisonHeight>=130?26:22),740,44,comparisonHeight>=130?26:22);if(candidate)label.color=Color.white;
-                    string valueText=candidate&&same?"変更なし":CustomizationMenuElements.ShortName(candidate?candidateName:currentName,shortLimit);var value=Text(candidate?"StyleCandidateValue":"StyleCurrentValue",valueText,x,comparisonHeight>=130?y:low+24,740,comparisonHeight>=130?70:38,comparisonHeight>=130?28:23);value.supportRichText=false;if(candidate)value.color=Color.white;
+                    var label=Text(candidate?"StyleCandidateRole":"StyleCurrentRole",candidate?"候補 / "+(!hasCandidate?"なし":!unlocked[selected]?"未解放":same?"現在と同じ":"未保存"):"現在 / "+(hasCurrent?"保存済み":"未登録"),x,top-(comparisonHeight>=130?26:22),740,44,comparisonHeight>=130?26:22);if(candidate)label.color=Color.white;
+                    string valueText=candidate&&same?"変更なし":ManagementShortName(candidate?candidateName:currentName,shortLimit);var value=Text(candidate?"StyleCandidateValue":"StyleCurrentValue",valueText,x,comparisonHeight>=130?y:low+24,740,comparisonHeight>=130?70:38,comparisonHeight>=130?28:23);value.supportRichText=false;if(candidate)value.color=Color.white;
                     if(comparisonHeight>=160){var note=Text(candidate?"StyleCandidateNote":"StyleCurrentNote",candidate?(!hasCandidate?"変更せず戻れます":!unlocked[selected]?"解放条件を確認してください":"確定するまで変更しません"):(hasCurrent?"保存された出撃スタイル":"登録情報を確認してください"),x,low+26,740,36,22);if(candidate)note.color=Color.white;}
                 }
             }
@@ -1266,7 +1272,7 @@ namespace Olca.Presentation.Dungeon
         private UnityEngine.UI.Text Text(string name, string value, float x, float y, float width, float height, int size)
         {
             var o = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Text)); o.transform.SetParent(content.transform, false);
-            var t = o.GetComponent<UnityEngine.UI.Text>(); t.text = NaturalDepartureMenu||content.name is "DepartureContents" or "DepartureDiscardContents" or "SavedDeckContents" ? value : Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value); t.font = NaturalDepartureMenu?DepartureMenuFont:font; t.fontSize = size; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
+            var t = o.GetComponent<UnityEngine.UI.Text>(); t.text = NaturalManagementText||content.name is "DepartureContents" or "DepartureDiscardContents" or "SavedDeckContents" ? value : Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value); t.font = NaturalManagementText?DepartureMenuFont:font; t.fontSize = size; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
             UiLook.Label(t);if(NaturalDepartureMenu&&name=="DungeonSelectionHelp")t.lineSpacing=.8f;
             t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(.5f, .5f); t.rectTransform.anchoredPosition = new Vector2(x, y); t.rectTransform.sizeDelta = new Vector2(width, height); return t;
         }

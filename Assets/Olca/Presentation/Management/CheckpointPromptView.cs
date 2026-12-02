@@ -190,7 +190,7 @@ namespace Olca.Presentation.Exploration
             // 空中では以前の非表示時と同様に、背面の入力を遮らない。
             entrance.image.raycastTarget=grounded;entrance.image.enabled=grounded;
             bool show=visible&&available&&!string.IsNullOrWhiteSpace(key)&&key!="ミワリアテ"&&key!="未割当";
-            entranceActionHint.gameObject.SetActive(show);entranceActionHint.text=show?Olca.Presentation.CustomScreen.CustomDisplay.Katakana("["+key+"] シラベル"):"";
+            entranceActionHint.gameObject.SetActive(show);entranceActionHint.text=show?("["+key+"] シラベル"):"";
         }
         private static float EntranceTitleOffset(Rect label,Rect actor,Rect viewport)
         {
@@ -269,7 +269,7 @@ namespace Olca.Presentation.Exploration
         private void RenderKamuiShortcut()
         {
             if(kamuiShortcut==null||!kamuiShortcut.gameObject.activeSelf||kamuiLabel==null||kamuiPortrait==null)return;
-            var style=presentation?.Player?.DepartureStyle;string name=style==null?"—":style.Id==Olca.Core.Domain.DepartureStyleDefinition.BasicId?"ツウジョウ":Olca.Presentation.CustomScreen.CustomDisplay.Katakana(style.Name);
+            var style=presentation?.Player?.DepartureStyle;string name=style==null?"—":style.Id==Olca.Core.Domain.DepartureStyleDefinition.BasicId?"ツウジョウ":(style.Name);
             kamuiLabel.text="カムイ\n"+name;
             // 現在のジャンプ/移動コマや左右向きを顔へ転用せず、同じ待機コマを読み続ける。
             kamuiPortrait.sprite=style==null?null:ResolveBodyCostume(idleSprite);kamuiPortrait.enabled=kamuiPortrait.sprite!=null;
@@ -384,11 +384,11 @@ namespace Olca.Presentation.Exploration
             float viewport=worldProjection?.ViewportWidth??((RectTransform)transform).rect.width/pixelsPerWorldUnit;
             float camera=presentation.Camera.ResolveHorizontalCenter(core.Position,core.Definition.Width,viewport);
             float verticalOffset=ResolveVerticalViewOffset(core);worldCenter504=camera;worldVertical504=verticalOffset;RefreshWorld504();
-            var cards=presentation.Cards;bool editingLocation=presentation.IsDeckEditingLocation;cardUseText.gameObject.SetActive(!editingLocation);string restriction=CardRestrictionText(presentation.SelectedCardRestriction);string feedback=presentation.CardUseMessageFrame>=0&&core.Frame>=presentation.CardUseMessageFrame&&core.Frame-presentation.CardUseMessageFrame<90?presentation.CardUseMessage:null;cardUseText.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana((cardUseGuide?.Invoke()??"")+(presentation.TrialBarrierHp>0?" / バリア "+presentation.TrialBarrierHp+"（カリ）":"")+(restriction!=null?"\n"+restriction:feedback==null?"":"\n"+feedback));movementGuideText.text=movementGuide?.Invoke()??"";selectionGuideText.text=editingLocation?"モドる→タンサク デッキ":cards==null?"":selectionGuide?.Invoke()??"";
+            var cards=presentation.Cards;bool editingLocation=presentation.IsDeckEditingLocation;cardUseText.gameObject.SetActive(!editingLocation);string restriction=CardRestrictionText(presentation.SelectedCardRestriction);string feedback=presentation.CardUseMessageFrame>=0&&core.Frame>=presentation.CardUseMessageFrame&&core.Frame-presentation.CardUseMessageFrame<90?presentation.CardUseMessage:null;cardUseText.text=((cardUseGuide?.Invoke()??"")+(presentation.TrialBarrierHp>0?" / バリア "+presentation.TrialBarrierHp+"（カリ）":"")+(restriction!=null?"\n"+restriction:feedback==null?"":"\n"+feedback));movementGuideText.text=movementGuide?.Invoke()??"";selectionGuideText.text=editingLocation?"モドる→タンサク デッキ":cards==null?"":selectionGuide?.Invoke()??"";
             if(!ReferenceEquals(renderedCards,cards)||renderedDeckLocation!=editingLocation||shownHandRevision!=(cards?.HandRevision??-1)||handHeading.text==""){
                 if(!ReferenceEquals(renderedCards,cards))BindHandSelection(context,presentation,cards);renderedDeckLocation=editingLocation;renderedCards=cards;shownHandRevision=cards?.HandRevision??-1;handHeading.text=editingLocation?"ヘンセイチテン（カリ）":cards==null?"テフダ  /  デッキ ミトウロク":"テフダ "+cards.Hand.Count+"  /  ヤマフダ "+cards.RemainingCount;
                 for(int slot=0;slot<3;slot++){
-                    var card=cards!=null&&slot<cards.Hand.Count?cards.Hand[slot]:null;handNames[slot].text=card==null?"—":Olca.Presentation.CustomScreen.CustomDisplay.Katakana(card.Name);handCosts[slot].text=card==null?"":"コスト "+card.GetFinalCost();handIcons[slot].sprite=card==null?null:cardIcon?.Invoke(card);handIcons[slot].enabled=handIcons[slot].sprite!=null;
+                    var card=cards!=null&&slot<cards.Hand.Count?cards.Hand[slot]:null;handNames[slot].text=card==null?"—":(card.Name);handCosts[slot].text=card==null?"":"コスト "+card.GetFinalCost();handIcons[slot].sprite=card==null?null:cardIcon?.Invoke(card);handIcons[slot].enabled=handIcons[slot].sprite!=null;
                 }
             }
             for(int slot=0;slot<handButtons.Length;slot++){
@@ -409,11 +409,11 @@ namespace Olca.Presentation.Exploration
                 // 遠方・使用済みでも案内を読めるようにする。操作可能時の既存配色は維持する。
                 slot.Button.GetComponentInChildren<Text>().color=slot.Button.interactable?Olca.Presentation.Dungeon.UiLook.Ink:Color.white;
                 bool expanded=slot.Index==0?Olca.Core.Logic.Integration.OutsideTrialRoute.CanClaimSupply(core):slot.Index==1?Olca.Core.Logic.Integration.OutsideTrialRoute.CanClaimPoisonSupply(core):slot.Index==2?Olca.Core.Logic.Integration.OutsideTrialRoute.CanTryPoison(core):slot.Index==3?Olca.Core.Logic.Integration.OutsideTrialRoute.CanClaimCardSupply(core):Olca.Core.Logic.Integration.OutsideTrialRoute.CanVisitShop(core);
-                var message=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(slot.Message?.Invoke()??"ホキュウバコ（カリ）");
+                var message=(slot.Message?.Invoke()??"ホキュウバコ（カリ）");
                 if(slot.Expanded!=expanded||slot.RenderedMessage!=message){var label=slot.Button.GetComponentInChildren<Text>();rect.sizeDelta=shop?(expanded?new Vector2(420,72):new Vector2(300,60)):(expanded?new Vector2(420,140):new Vector2(320,82));label.resizeTextForBestFit=true;label.resizeTextMinSize=expanded?18:16;label.resizeTextMaxSize=expanded?24:18;label.text=expanded?message:CompactSupplyMessage(message,label);slot.Expanded=expanded;slot.RenderedMessage=message;}
             }
 
-            if(recoveryPoint!=null){recoveryPoint.gameObject.SetActive(recover!=null&&trialRoute?.Invoke()==true);recoveryPoint.GetComponent<RectTransform>().anchoredPosition=new Vector2(Origin((float)(Olca.Core.Logic.Integration.OutsideTrialRoute.RecoveryX/unit)),340-verticalOffset*pixelsPerWorldUnit);recoveryPoint.interactable=canRecover?.Invoke()==true;var label=recoveryPoint.GetComponentInChildren<Text>();label.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(recoveryMessage?.Invoke()??"ケンショウ カイフク（カリ）");label.resizeTextForBestFit=true;label.resizeTextMinSize=18;label.resizeTextMaxSize=24;}
+            if(recoveryPoint!=null){recoveryPoint.gameObject.SetActive(recover!=null&&trialRoute?.Invoke()==true);recoveryPoint.GetComponent<RectTransform>().anchoredPosition=new Vector2(Origin((float)(Olca.Core.Logic.Integration.OutsideTrialRoute.RecoveryX/unit)),340-verticalOffset*pixelsPerWorldUnit);recoveryPoint.interactable=canRecover?.Invoke()==true;var label=recoveryPoint.GetComponentInChildren<Text>();label.text=(recoveryMessage?.Invoke()??"ケンショウ カイフク（カリ）");label.resizeTextForBestFit=true;label.resizeTextMinSize=18;label.resizeTextMaxSize=24;}
             PaintSupportFeedback();var supportSprite=TrialSupportSprite();
             Sprite sprite=StaggerSprite()??TrialShotSprite()??TrialSwordSprite()??TrialBombSprite()??TrialKickSprite()??supportSprite??TraversalSprite(core);
             if(sprite==null){sprite=idleSprite;
