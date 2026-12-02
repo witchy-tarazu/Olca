@@ -52,7 +52,6 @@ Shader "Olca/UI/LiquidGlass"
                 float4 position : SV_POSITION;
                 half4 color : COLOR;
                 float2 uv : TEXCOORD0;
-                float4 screen : TEXCOORD1;
                 float2 local : TEXCOORD2;
                 float4 surface : TEXCOORD3;
             };
@@ -61,7 +60,6 @@ Shader "Olca/UI/LiquidGlass"
             {
                 Interpolators result;
                 result.position = UnityObjectToClipPos(input.position);
-                result.screen = ComputeScreenPos(result.position);
                 result.local = input.position.xy;
                 result.uv = input.uv;
                 result.color = input.color;
@@ -72,11 +70,17 @@ Shader "Olca/UI/LiquidGlass"
             half4 Frag(Interpolators input) : SV_Target
             {
                 half4 mask = tex2D(_MainTex, input.uv);
-                float2 uv = input.screen.xy / input.screen.w;
+                // Overlay Canvas の投影を介さず、描画先のピクセル座標で背景を読む。
+                float2 pixelSize = rcp(_ScreenParams.xy);
+                float2 uv = input.position.xy * pixelSize;
+                // URP 2D の中間テクスチャは左下原点。画面が左上原点の場合は Y を合わせる。
+                #if UNITY_UV_STARTS_AT_TOP
+                    uv.y = 1.0 - uv.y;
+                #endif
                 half control = mask.b;
 
                 // 背景の位置を保ち、面全体を同じ強さで対称にぼかす。
-                float2 tap = 2.1 * lerp(1.0, .8, control) / _ScreenParams.xy;
+                float2 tap = 2.1 * lerp(1.0, .8, control) * pixelSize;
                 half3 scene = tex2D(_CameraSortingLayerTexture, uv).rgb * .25;
                 scene += tex2D(_CameraSortingLayerTexture, uv + float2(tap.x, 0)).rgb * .125;
                 scene += tex2D(_CameraSortingLayerTexture, uv - float2(tap.x, 0)).rgb * .125;
