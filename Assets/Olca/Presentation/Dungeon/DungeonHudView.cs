@@ -13,6 +13,8 @@ namespace Olca.Presentation.Dungeon
         [SerializeField] private Text hpText;
 
         private Font missingStatusFont;
+        private Font naturalLabelFont;
+        public void ConfigureNaturalLabels(Font font){naturalLabelFont=font;}
         private bool generatedHpText, generatedProgressText;
 
         /// <summary>新しく補うステータス欄だけに既存UIのフォントを渡し、Sceneの明示割当は変更しない。</summary>
@@ -100,7 +102,7 @@ namespace Olca.Presentation.Dungeon
                 hpText.text = $"HP: {data.CurrentHp} / {data.MaxHp}";
 
             if (progressText != null)
-                progressText.text = Olca.Presentation.CustomScreen.CustomDisplay.Katakana((data.FloorNumber > 0 ? $"{data.FloorNumber}階  " : "") + $"{data.PlayerPosition:F0} / {data.DungeonLength:F0}");
+                {string value=(data.FloorNumber > 0 ? $"{data.FloorNumber}階  " : "") + $"{data.PlayerPosition:F0} / {data.DungeonLength:F0}";if(naturalLabelFont!=null)progressText.font=naturalLabelFont;progressText.text=naturalLabelFont!=null?value:Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value);}
 
             if (dashStateText != null)
             {
@@ -110,7 +112,7 @@ namespace Olca.Presentation.Dungeon
             }
 
             if (deckCountText != null)
-                deckCountText.text = Olca.Presentation.CustomScreen.CustomDisplay.Katakana($"デッキ: {data.DeckCount}枚\n獲得: {data.ObtainedCardCount}枚");
+                {string value=$"デッキ: {data.DeckCount}枚\n獲得: {data.ObtainedCardCount}枚";if(naturalLabelFont!=null){deckCountText.font=naturalLabelFont;deckCountText.lineSpacing=1f;}deckCountText.text=naturalLabelFont!=null?value:Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value);}
         }
     }
 

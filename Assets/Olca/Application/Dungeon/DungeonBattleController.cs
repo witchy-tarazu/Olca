@@ -199,7 +199,7 @@ namespace Olca.Application.Dungeon
         }
         private void RefreshBasicAttackHud()
         {
-            bool visible = manager?.Dungeon.ActiveVisit==null && (manager?.CurrentPhase == GamePhase.Battle || manager?.CurrentPhase == GamePhase.Dungeon) && !clearReturnVisible && !collectionOpen &&
+            bool visible = !OutsideRouteBusy && manager?.Dungeon.ActiveVisit==null && (manager?.CurrentPhase == GamePhase.Battle || manager?.CurrentPhase == GamePhase.Dungeon) && !clearReturnVisible && !collectionOpen &&
                 (keyboardSettingsView == null || !keyboardSettingsView.gameObject.activeSelf) && (gamepadSettingsView==null||!gamepadSettingsView.gameObject.activeSelf);
             if(!visible){gameFieldView?.SetBasicChargePresentation(null,false,0,0);if(basicAttackHud!=null)basicAttackHud.gameObject.SetActive(false);return;}
             // 復帰案内より後に初回HUDを生成して、案内の入力面を覆わない。
@@ -285,6 +285,12 @@ namespace Olca.Application.Dungeon
         private Olca.Application.Management.BattlePresentationBinding managedBattlePresentation;
         private Olca.Application.Management.WorldPresentationBinding managedWorldPresentation;
         private Olca.Application.Management.CardRewardPresentationBinding managedCardRewardPresentation;
+        private GameObject CreateOutsideWorldView504(Olca.Application.Management.GameSystem services,Font font)
+        {
+            var panel=Olca.Presentation.Exploration.OutsideExplorationView.Create(services.UI.ViewParent,font,services.Resources);
+            try{if(gameFieldView?.PresentationCamera==null||managedWorldPresentation==null)throw new System.InvalidOperationException("外界に貸し出す既存world/cameraがありません");panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureWorldPresentation(gameFieldView.PresentationCamera,managedWorldPresentation.SuspendForOutside);return panel;}
+            catch{if(UnityEngine.Application.isPlaying)Destroy(panel);else DestroyImmediate(panel);throw;}
+        }
         public void PrepareWorldPresentation(Olca.Application.Management.GameSystem services)
         {
             if(gameFieldView!=null)return;
@@ -584,7 +590,7 @@ namespace Olca.Application.Dungeon
                 pairRuntime445=new Olca.Application.Management.OutsideExplorationRuntime(pairSession445);pairPaused445=false;
                 var services=gameSystem;var font=panelFactory.GameplayFont;
                 openingBinding=pairBinding445=new Olca.Application.Management.OutsideExplorationPresentationBinding(services.Views,pairSession445,
-                    factory??(ct=>{ct.ThrowIfCancellationRequested();return System.Threading.Tasks.Task.FromResult(Olca.Presentation.Exploration.OutsideExplorationView.Create(services.UI.ViewParent,font,services.Resources));}),
+                    factory??(ct=>{ct.ThrowIfCancellationRequested();return System.Threading.Tasks.Task.FromResult(CreateOutsideWorldView504(services,font));}),
                     ()=>Current(),()=>{if(Current())ReturnPair445Async().Forget();},pairRuntime445,inputProvider,
                     icon:card=>customScreenView!=null?customScreenView.GetCardIconForCard(card):null,screenKey:forest?Olca.Core.Logic.Integration.OutsideExplorationSession.ForestDefinition460:flying?Olca.Core.Logic.Integration.OutsideExplorationSession.FlyingDefinition454:Olca.Core.Logic.Integration.OutsideExplorationSession.PairDefinition445);
                 var result=await openingBinding.OpenAsync();
@@ -732,7 +738,7 @@ namespace Olca.Application.Dungeon
             var owner=outsideExploration.Context;long epoch=++outsideWheelEpoch;
             System.Func<bool> alive=()=>CustomizationUiLive&&outsideExploration?.IsOpen==true&&ReferenceEquals(outsideExploration.Context,owner);
             ConfigureOutsideWheelChoices(alive,epoch);outsideWheelInputOwner=OutsideWheelInputOwner.Hud;outsideWheelInputContext=owner;outsideWheelHeld=false;
-            outsideWheel.OpenMenu(gameSystem.Dialogs,owner,alive,()=>!IsUserPaused&&!DialogueOpen,value=>SetOutsideWheelPaused(epoch,value),"コウモクヲ タップ / クリック: カクテイ\nモドる: トジル");
+            outsideWheel.OpenMenu(gameSystem.Dialogs,owner,alive,()=>!IsUserPaused&&!DialogueOpen,value=>SetOutsideWheelPaused(epoch,value),"項目をタップ / クリック: 確定\n戻る: 閉じる");
         }
         private void OpenOutsideWheelFromPause()
         {
@@ -761,7 +767,7 @@ namespace Olca.Application.Dungeon
                     if(services.OutsideExploration.TryInitializePlayer(()=>CreateCoreFactory().CreatePlayer(ReturnSettings(),clearReturnSession.Snapshot.Level,battleStaggerFrames,playerPoiseRecoveryFrames)))services.OutsideExploration.RecoverOutside(clearReturnSession.Snapshot.OutsideRecoveryPointId);
                     if(outsideLandingRoute&&services.OutsideExploration.Core.Frame==0&&!services.OutsideExploration.IsPresented)services.OutsideExploration.TryConfigureTraversal(Olca.Core.Logic.Integration.OutsideTrialRoute.ResolveTraversal(clearReturnSession.Snapshot.OutsideRuntimeSave));
                     outsideExploration=new Olca.Application.Management.OutsideExplorationPresentationBinding(services.Views,services.OutsideExploration,
-                        ct=>{ct.ThrowIfCancellationRequested();var panel=Olca.Presentation.Exploration.OutsideExplorationView.Create(services.UI.ViewParent,font,services.Resources);panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureItemInventory(()=>clearReturnSession.OutsideInventorySnapshot,()=>clearReturnSession.InventoryRevision,outsideItemDefinitions);return System.Threading.Tasks.Task.FromResult(panel);},
+                        ct=>{ct.ThrowIfCancellationRequested();var panel=CreateOutsideWorldView504(services,font);panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureItemInventory(()=>clearReturnSession.OutsideInventorySnapshot,()=>clearReturnSession.InventoryRevision,outsideItemDefinitions);return System.Threading.Tasks.Task.FromResult(panel);},
                         ()=>CustomizationUiLive&&OutsideHubEligible&&clearReturnVisible,
                         ()=>{if(!CustomizationUiLive||!OutsideHubEligible)return;outsideClosedFrame=Time.frameCount;ResetOutsideRouteInput();outsideDungeonSelection=outsideEntranceRequest;ShowDungeonSelection();if(outsideDungeonSelection){clearReturnView.FocusMenuControl("ConfirmDungeonSelection");clearReturnView.FocusMenuControl("DungeonChoice_"+selectedDungeon);}else clearReturnView.FocusMenuControl("OutsideExplorationEntry");},services.OutsideRuntime,inputProvider,RequestOutsidePause,card=>customScreenView!=null?customScreenView.GetCardIconForCard(card):null,EnterOutsideDungeon,()=>OutsideEntranceReady,()=>outsideLandingRoute&&services.OutsideExploration.Core.TrialMapId==null,()=>outsideMapTravelBusy||inputProvider?.HasPendingOutsidePcOpen==true||outsideRecoveryPending||outsideRecoveryAppliedFrame==Time.frameCount,()=>CanRestoreOutsideRecovery,UseOutsideItemShortcut);
                 }
@@ -907,7 +913,7 @@ namespace Olca.Application.Dungeon
         private void OpenCustomizationUnlocks()
         {
             if(!CustomizationUiLive||clearReturnView?.ManagementContext?.DialogBlocksInput==true||!IsProgressHub||clearReturnSession.HasPendingSave||customizationCatalog==null)return;
-            if(!TryGetCustomizationLayout(out _,out _)){clearReturnError="ホゾンとテイギがイッチしません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return;}
+            if(!TryGetCustomizationLayout(out _,out _)){clearReturnError="保存と定義が一致しません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return;}
             customizationUnlockWasOpen=true;customizationUnlockSavePending=false;
             hostPanels.Show("equipment-unlock");customizationUnlockView.PrepareManagedOpen();clearReturnView.Hide();customizationUnlockView.Open(customizationCatalog,clearReturnSession.CustomizationSnapshot);RefreshProgressActions();
         }
@@ -931,16 +937,16 @@ namespace Olca.Application.Dungeon
         public bool TryGetCustomizationSources(out Olca.Core.Logic.Customization.CustomizationLoadoutSources sources,out string error)
         {
             sources=null;error=null;
-            if(clearReturnSession?.Ready!=true||customizationCatalog==null){error="ソウビテイギがミトウロクです";return false;}
+            if(clearReturnSession?.Ready!=true||customizationCatalog==null){error="装備定義が未登録です";return false;}
             try{sources=new Olca.Core.Logic.Customization.CustomizationLoadoutSources(customizationCatalog,clearReturnSession.CustomizationSnapshot);return true;}
-            catch(System.ArgumentException){error="ホゾンとテイギがイッチしません";return false;}
+            catch(System.ArgumentException){error="保存と定義が一致しません";return false;}
         }
         private void OpenCustomizationEditor()
         {
             if (!CustomizationUiLive || clearReturnView?.ManagementContext?.DialogBlocksInput==true || !IsProgressHub || clearReturnSession.HasPendingSave || customizationCatalog == null) return;
             try {
                 customizationDraft = new Olca.Core.Logic.Customization.CustomizationEditDraft(customizationCatalog, clearReturnSession.CustomizationSnapshot, clearReturnSession.Snapshot.Revision);
-            } catch (System.ArgumentException) { clearReturnError="ホゾンとテイギがイッチしません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return; }
+            } catch (System.ArgumentException) { clearReturnError="保存と定義が一致しません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return; }
             customizationSavePending = false;
             hostPanels.Show("equipment-loadout");customizationEditorView.PrepareManagedOpen();clearReturnView.Hide();customizationEditorView.Open(customizationDraft); RefreshProgressActions();
         }
@@ -993,7 +999,7 @@ namespace Olca.Application.Dungeon
                 customizationAcquisitionPending=clearReturnSession.HasPendingSave;
                 if(!prepared&&!customizationAcquisitionPending)throw new System.ArgumentException(clearReturnSession.Error);
                 hostPanels.Show("equipment-acquisition");customizationAcquisitionView.PrepareManagedOpen();clearReturnView.Hide();customizationAcquisitionView.Open(clearReturnSession.FindCustomizationAcquisition(customizationAcquisitionContext),clearReturnSession.CustomizationSnapshot,customizationAcquisitionPending,customizationCatalog);RefreshProgressActions();
-            }catch(System.ArgumentException){clearReturnError="ソウビのコウホをカクニンできません。ホゾンをホジしています";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();}
+            }catch(System.ArgumentException){clearReturnError="装備の候補を確認できません。保存を保持しています";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();}
         }
         private void ClaimCustomizationAcquisition(string requestId)
         {
@@ -1480,7 +1486,7 @@ namespace Olca.Application.Dungeon
                 (panel,context)=>{
                     if(!OutsideEquipmentOwnerLive||outsideEquipmentDraft==null)throw new System.OperationCanceledException();
                     SetPausePanelVisible(false);var view=panel.GetComponent<CustomizationLoadoutView>();view.ShowManaged(context);
-                    view.OpenForContext(outsideEquipmentDraft,"タンサク / ホゾンゴにハンエイ / ヒタイセイ "+outsideEquipmentActor.Resistances.Fire+"%・ドクジカンタイセイ "+outsideEquipmentActor.StatusResistances.Poison+"% / フロート "+(outsideEquipmentActor.TerrainState.IsFloating?"ON":"OFF"));
+                    view.OpenForContext(outsideEquipmentDraft,"探索 / 保存後に反映 / 火耐性 "+outsideEquipmentActor.Resistances.Fire+"%・毒時間耐性 "+outsideEquipmentActor.StatusResistances.Poison+"% / フロート "+(outsideEquipmentActor.TerrainState.IsFloating?"ON":"OFF"));
                     if(outsideEquipmentPending)view.SaveFailed(true);
                 },panel=>{if(panel!=null)panel.GetComponent<CustomizationLoadoutView>().HideManaged();});
         }
@@ -1565,7 +1571,8 @@ namespace Olca.Application.Dungeon
             var soundOwner=hostPanels;var router=gameplayAudio;var effect=uiEffect;
             panelFactory=new Olca.Presentation.Management.GameplayPanelFactory(pauseCanvas.transform,font,name=>{if(soundOwner.IsAlive)router?.PlayEffect(UiFeedbackSounds.ForButton(name,effect));});
             dungeonHudView?.ConfigureMissingStatusFont(font);
-            cardSelectionView?.ConfigurePresentation(font,card=>customScreenView!=null?customScreenView.GetCardIllustrationForCard(card):null);
+            dungeonHudView?.ConfigureNaturalLabels(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"));
+            cardSelectionView?.ConfigurePresentation(font,card=>customScreenView!=null?customScreenView.GetCardIllustrationForCard(card):null,true);
             gameplayChrome=panelFactory.Chrome();var chrome=gameplayChrome;var bindings=hostPanels;
             void Bind(Button button,System.Action action)=>button.onClick.AddListener(()=>{if(this!=null&&bindings.IsAlive&&!OutsideRouteBusy&&Time.frameCount!=outsideClosedFrame)action();});
             currencyBalanceText=chrome.Currency;manualSaveButton=chrome.Save;newGameButton=chrome.NewGame;cardCollectionButton=chrome.Collection;
@@ -1741,7 +1748,7 @@ namespace Olca.Application.Dungeon
                 customizationEditorButton.gameObject.SetActive(allowProgressActions&&IsProgressHub);
                 customizationEditorButton.interactable=customizationCatalog!=null&&!clearReturnSession.HasPendingSave;
                 var label=customizationEditorButton.GetComponentInChildren<Text>();
-                label.text=customizationCatalog==null?"ソウビ・パーツ\n（ミトウロク）":Olca.Application.Management.TrialCustomizationDefinitions.IsTrialBoard(customizationCatalog.BoardId)?"装備・パーツ（仮）":"装備・パーツ";
+                label.text=customizationCatalog==null?"装備・パーツ\n（未登録）":Olca.Application.Management.TrialCustomizationDefinitions.IsTrialBoard(customizationCatalog.BoardId)?"装備・パーツ（仮）":"装備・パーツ";
                 // 未登録注記の2行だけ、既存の外形と上下の装飾内に余白を確保する。
                 label.resizeTextMaxSize=customizationCatalog==null?24:30;
             }
@@ -1881,7 +1888,7 @@ namespace Olca.Application.Dungeon
             clearReturnView.RenderSavedDeckMenu(clearReturnSession.Snapshot, clearReturnSession.Error??ownedDepartureError,
                 !clearReturnSession.Ready||clearReturnSession.HasPendingSave,()=>EditSavedDeck(null),EditSavedDeck,CloneSavedDeck,EquipSavedDeck,
                 id=>ShowSavedDeckMenu(id),CloseSavedDeckMenu,RetryClearReturn,
-                deleting,()=>{clearReturnSession.DeleteDeck(deleting);ShowSavedDeckMenu();},ReloadSavedDeckMenu,outsideDepartureDeckMenuOpen?"シュツゲキサキへモドる":null);
+                deleting,()=>{clearReturnSession.DeleteDeck(deleting);ShowSavedDeckMenu();},ReloadSavedDeckMenu,outsideDepartureDeckMenuOpen?"出撃先へ戻る":null);
         }
         private void ReloadSavedDeckMenu()
         {
@@ -2306,7 +2313,7 @@ namespace Olca.Application.Dungeon
         private void RegisterResourceRewardView(bool currency)
         {
             hostPanels.Register(currency?"currency":"item","resource-reward",()=>{
-                var panel=panelFactory.Reward(currency,out var text,out var receive);
+                var panel=panelFactory.Reward(currency,out var text,out var receive,true);
                 if(currency){currencyOverlay=panel;currencyRewardText=text;receiveCurrencyButton=receive;}else{itemRewardOverlay=panel;itemRewardText=text;}return panel;
             },(go,context)=>{if(!CustomizationUiLive)throw new System.OperationCanceledException();resourceRewardContexts[go]=context;go.SetActive(true);go.transform.SetAsLastSibling();},HideResourceReward);
         }
@@ -2712,6 +2719,8 @@ namespace Olca.Application.Dungeon
         {
             gamepadVibration?.Tick();
             if (manager == null) return;
+            // 外界は早期returnするため、前フレームのダンジョン操作面を残さない。
+            if(OutsideRouteBusy&&basicAttackHud!=null)basicAttackHud.gameObject.SetActive(false);
             if(pairSession445!=null||pairOpening445){
                 logicalLoop.Observe(false);gameplayChrome?.SetCovered(true);
                 if(inputProvider.ConsumeGamepadPause())pairPaused445=!pairPaused445;
@@ -3146,8 +3155,8 @@ namespace Olca.Application.Dungeon
                     hostPanels.Show("item");
                     var item=manager.Dungeon.PendingItemReward;
                     itemRewardChoice=new UniTaskCompletionSource<bool>();var choice=itemRewardChoice;
-                    itemRewardText.text=$"アイテムホウシュウ: {item.Name}\nHPカイフク {item.Heal} / ゲンザイHP {manager.Dungeon.Player.CurrentHp}/{manager.Dungeon.Player.MaxHp}\n満タンでも受け取り時に消費します";
-                    if(pendingBattleElapsedFrames.HasValue)itemRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation);
+                    itemRewardText.text=$"アイテム報酬: {item.Name}\nHP回復 {item.Heal} / 現在HP {manager.Dungeon.Player.CurrentHp}/{manager.Dungeon.Player.MaxHp}\n満タンでも受け取り時に消費します";
+                    if(pendingBattleElapsedFrames.HasValue)itemRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation,true);
                     bool receive;
                     try{BindResourceReward(itemRewardOverlay,"SkipItemReward",choice,ct);using(ct.Register(()=>choice.TrySetCanceled(ct)))receive=await choice.Task;}
                     finally{CloseResourceReward(itemRewardOverlay,choice);if(ReferenceEquals(itemRewardChoice,choice))itemRewardChoice=null;}
@@ -3161,8 +3170,8 @@ namespace Olca.Application.Dungeon
                     hostPanels.Show("currency");
                     currencyChoice = new UniTaskCompletionSource<bool>();
                     var choice = currencyChoice;
-                    currencyRewardText.text = $"ツウカホウシュウ: {manager.Dungeon.PendingCurrencyReward}\nショジ: {manager.Dungeon.Currency}（攻略中のみ）";
-                    if(pendingBattleElapsedFrames.HasValue)currencyRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation);
+                    currencyRewardText.text = $"通貨報酬: {manager.Dungeon.PendingCurrencyReward}\n所持: {manager.Dungeon.Currency}（攻略中のみ）";
+                    if(pendingBattleElapsedFrames.HasValue)currencyRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation,true);
                     receiveCurrencyButton.interactable = manager.Dungeon.PendingCurrencyReward <= long.MaxValue - manager.Dungeon.Currency;
                     bool receive;
                     try { BindResourceReward(currencyOverlay,"SkipCurrencyButton",choice,ct);using (ct.Register(() => choice.TrySetCanceled(ct))) receive = await choice.Task; }

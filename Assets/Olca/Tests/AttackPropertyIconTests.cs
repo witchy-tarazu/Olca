@@ -121,7 +121,7 @@ namespace Olca.Tests
                 var view=obj.AddComponent<Olca.Presentation.Dungeon.ClearReturnView>();view.Initialize(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),_=>{},()=>{},()=>{},()=>{});
                 view.RenderCollection(new[]{"検証"},System.Array.Empty<CollectionRecipeRow>(),false,null,()=>{},()=>{},cardDetails:new[]{restored});
                 typeof(Olca.Presentation.Dungeon.ClearReturnView).GetMethod("OpenCardDetails",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(view,new object[]{restored,"CloseCollection"});
-                StringAssert.Contains("ゾクセイ "+label,view.GetComponentsInChildren<Text>().Single(v=>v.name=="ReadonlyCardPerformance").text);
+                StringAssert.Contains("属性 "+label,view.GetComponentsInChildren<Text>().Single(v=>v.name=="ReadonlyCardPerformance").text);
             }finally{Object.DestroyImmediate(obj);}
         }
         [Test] public void 七耐性と旧風欄は独立して合算し敵保存は旧四欄または新八欄だけを許可する()
@@ -231,7 +231,7 @@ namespace Olca.Tests
                 CardAttackPropertyIcons.Clear(text);Assert.AreEqual(0,row.VisibleCount);Assert.AreEqual(before,card.Properties);
             }finally{Object.DestroyImmediate(obj);}
         }
-        [Test] public void 読取専用カード詳細は特性の追加後も漢字だけの変換と本文を保持する()
+        [Test] public void 読取専用カード詳細は自然表示で特性追加後も原文と本文を保持する()
         {
             var obj=new GameObject("Readonly",typeof(RectTransform));try{
                 var view=obj.AddComponent<Olca.Presentation.Dungeon.ClearReturnView>();
@@ -240,9 +240,9 @@ namespace Olca.Tests
                 view.RenderCollection(new[]{"テスト"},System.Array.Empty<Olca.Core.Domain.CollectionRecipeRow>(),false,null,()=>{},()=>{},cardDetails:new[]{card});
                 typeof(Olca.Presentation.Dungeon.ClearReturnView).GetMethod("OpenCardDetails",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(view,new object[]{card,"CloseCollection"});
                 var body=view.GetComponentsInChildren<Text>().Single(t=>t.name=="ReadonlyCardPerformance");
-                Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(body.text,"[一-鿿]"));StringAssert.Contains("ブンルイ",body.text);
+                StringAssert.Contains("分類",body.text);Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),body.font);
                 Assert.AreEqual(2,body.GetComponentInChildren<CardAttackPropertyIcons>().VisibleCount);
-                Assert.AreEqual("\n\n"+CustomDisplay.Katakana(Olca.Core.Domain.CollectionDisplay.PerformanceText(card)),body.text);
+                Assert.AreEqual("\n\n"+Olca.Core.Domain.CollectionDisplay.PerformanceText(card),body.text);
             }finally{Object.DestroyImmediate(obj);}
         }
         [Test] public void 無特性や空カードは行を作らず風属性やソード系統から特性を推測しない()

@@ -181,8 +181,9 @@ namespace Olca.Presentation.Management
             ((RectTransform)chrome.Collection.transform).sizeDelta=new Vector2(300,60);
             var label=chrome.Collection.GetComponentInChildren<Text>();label.fontSize=label.resizeTextMaxSize=26;label.rectTransform.offsetMin=new Vector2(16,4);label.rectTransform.offsetMax=new Vector2(-16,-4);
             chrome.Loadout=Button("OpenCustomizationEditor","装備・パーツ",parent,Vector2.one,new Vector2(-310,-140));
-            chrome.Unlock=Button("OpenCustomizationUnlocks","マスカイホウ",parent,Vector2.one,new Vector2(-310,-200));
-            chrome.Acquisition=Button("OpenCustomizationAcquisitions","ソウビのウケトリ",parent,Vector2.one,new Vector2(-310,-260));
+            chrome.Unlock=Button("OpenCustomizationUnlocks","マス解放",parent,Vector2.one,new Vector2(-310,-200));
+            chrome.Acquisition=Button("OpenCustomizationAcquisitions","装備を受け取る",parent,Vector2.one,new Vector2(-310,-260));
+            foreach(var button in new[]{chrome.Save,chrome.NewGame,chrome.Collection,chrome.Loadout,chrome.Unlock,chrome.Acquisition})button.GetComponentInChildren<Text>().font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??Font;
             foreach(var button in new[]{chrome.Collection,chrome.Loadout,chrome.Unlock,chrome.Acquisition}){((RectTransform)button.transform).sizeDelta=new Vector2(300,60);button.gameObject.SetActive(false);}return chrome;
         }
         public GameObject Panel(string name,bool surface=false)
@@ -288,7 +289,7 @@ namespace Olca.Presentation.Management
             var text=Label("ExplorationResumeCountdown",parent,new Vector2(.5f,.5f),Vector2.zero,new Vector2(240,160));
             text.fontSize=96;text.color=Color.white;text.gameObject.SetActive(false);return text;
         }
-        public GameObject Reward(bool currency,out Text message,out Button receive)
+        public GameObject Reward(bool currency,out Text message,out Button receive,bool naturalJapanese=false)
         {
             var panel=Panel(currency?"CurrencyRewardPanel":"ItemRewardPanel",true);
             // 読取面の内側は背面文字を遮り、外縁には既存水鏡の透明なベベルを残す。
@@ -301,7 +302,9 @@ namespace Olca.Presentation.Management
             receive=Button(currency?"ReceiveCurrencyButton":"ReceiveItemReward","ウケトル",panel.transform,new Vector2(.5f,.5f),new Vector2(-280,-190));
             var skip=Button(currency?"SkipCurrencyButton":"SkipItemReward","スキップ",panel.transform,new Vector2(.5f,.5f),new Vector2(280,-190));
             foreach(var button in new[]{receive,skip}){((RectTransform)button.transform).sizeDelta=new Vector2(420,100);var label=button.GetComponentInChildren<Text>();label.fontSize=34;label.rectTransform.offsetMin=new Vector2(20,8);label.rectTransform.offsetMax=new Vector2(-20,-8);}
-            Button(currency?"PauseCurrencyReward":"PauseItemReward","ポーズ",panel.transform,Vector2.one,new Vector2(-120,-60));return panel;
+            Button(currency?"PauseCurrencyReward":"PauseItemReward","ポーズ",panel.transform,Vector2.one,new Vector2(-120,-60));
+            if(naturalJapanese){var font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??Font;foreach(var text in panel.GetComponentsInChildren<Text>(true))text.font=font;receive.GetComponentInChildren<Text>(true).text="受け取る";message.lineSpacing=1f;}
+            return panel;
         }
         public GameObject Checkpoint(out Text message,out Button resume,out Button retry)
         {
@@ -464,17 +467,19 @@ namespace Olca.Presentation.Management
             progressHeading=factory.Label("ProgressHeading",transform,new Vector2(.5f,.5f),new Vector2(0,345),new Vector2(1300,80));progressHeading.fontSize=42;progressHeading.color=Color.white;
             Message.color=Color.white;Message.fontSize=32;Message.alignment=TextAnchor.MiddleLeft;Message.rectTransform.sizeDelta=new Vector2(1300,430);Message.rectTransform.anchoredPosition=new Vector2(0,90);
             titleGuide=factory.Label("ProgressInputGuide",transform,new Vector2(.5f,.5f),new Vector2(0,-335),new Vector2(1300,100));titleGuide.fontSize=24;titleGuide.color=new Color(.8f,.97f,1f);
-            titleConfirmFocus=BootstrapTitleView.AddFocusFrame(confirm);titleCancelFocus=BootstrapTitleView.AddFocusFrame(cancel);
+            titleConfirmFocus=BootstrapTitleView.AddFocusFrame(confirm);titleCancelFocus=BootstrapTitleView.AddFocusFrame(cancel);UseNaturalProgressText();
         }
         // タイトルから開く新規開始確認だけに適用。他の進行/保存Dialogは従来表示を保つ。
         public void ConfigureTitlePresentation(GameplayPanelFactory factory)
         {
             if(titlePresentation)return;titlePresentation=true;
-            var heading=factory.Label("TitleNewGameHeading",transform,new Vector2(.5f,.5f),new Vector2(0,350),new Vector2(1300,80));heading.text="はじめから カイシしますか？";heading.fontSize=44;heading.color=Color.white;
+            var heading=factory.Label("TitleNewGameHeading",transform,new Vector2(.5f,.5f),new Vector2(0,350),new Vector2(1300,80));heading.text="はじめから開始しますか？";heading.fontSize=44;heading.color=Color.white;
             Message.color=Color.white;Message.fontSize=32;Message.alignment=TextAnchor.MiddleLeft;Message.rectTransform.sizeDelta=new Vector2(1300,430);Message.rectTransform.anchoredPosition=new Vector2(0,100);
             titleGuide=factory.Label("TitleConfirmationInputGuide",transform,new Vector2(.5f,.5f),new Vector2(0,-335),new Vector2(1300,100));titleGuide.fontSize=24;titleGuide.color=Color.white;
-            titleConfirmFocus=BootstrapTitleView.AddFocusFrame(confirm);titleCancelFocus=BootstrapTitleView.AddFocusFrame(cancel);
+            titleConfirmFocus=BootstrapTitleView.AddFocusFrame(confirm);titleCancelFocus=BootstrapTitleView.AddFocusFrame(cancel);UseNaturalProgressText();
         }
+        // 明示した進行確認のラベルだけ。共有factoryや戦闘数値の書体は変えない。
+        private void UseNaturalProgressText(){var natural=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold");if(natural!=null)foreach(var label in GetComponentsInChildren<Text>(true)){label.font=natural;label.lineSpacing=1f;}}
         private void LateUpdate()
         {
             if(!titlePresentation&&!progressPresentation)return;bool live=CanOperatePopup;var selected=EventSystem.current?.currentSelectedGameObject;
@@ -497,8 +502,8 @@ namespace Olca.Presentation.Management
             if(!Begin(manager,parent,live)){operations=null;return;}
             if(pending){ShowPending();return;}
             bool dual=service is IInitialDeckLoadoutPresentation info&&info.HasDualStarter;
-            string starter=titlePresentation?(dual?"キョウユウショジ30マイ / タンサク30・コウリャク20マイの\nショキヘンセイで アタラしい シンコウを カイシします。":"スターター20マイで アタラしい シンコウを カイシします。"):(dual?"共有所持30枚、探索30枚・攻略20枚の初期編成で\n新しい進行を開始します。":"スターター20枚で新しい進行を開始します。");
-            Set(titlePresentation?$"スロット1の シンコウを ショキカします。\n\nショジカード・ホゾンデッキ・セイチョウ・ツウカ・ズカン、\nカイホウリレキ・コウリャクシンコウが タイショウです。\n{starter}\n\nソウサ・エンシュツ・オンリョウの セッテイは ホジします。\nジッコウマエの シンコウブンショ・キュウコウリャクデータは\nフッキュウヨウに ホゼンします。":$"スロット1の進行を初期化します。\n所持カード・保存デッキ・成長・通貨・図鑑、\n解放履歴・攻略進行が対象です。\n\n{starter}\n\n操作・演出・音量の設定は保持します。\n実行前の進行文書と旧攻略データは復旧用に保全します。",true,true,"進行を初期化して開始");
+            string starter=dual?"共有所持30枚、探索30枚・攻略20枚の初期編成で\n新しい進行を開始します。":"スターター20枚で新しい進行を開始します。";
+            Set($"スロット1の進行を初期化します。\n所持カード・保存デッキ・成長・通貨・図鑑、\n解放履歴・攻略進行が対象です。\n\n{starter}\n\n操作・演出・音量の設定は保持します。\n実行前の進行文書と旧攻略データは復旧用に保全します。",true,true,"進行を初期化して開始");
         }
         public void OpenNotice(string message,bool accept,bool close,DialogManager manager,IDialogOwner parent,Func<bool> live)
         {

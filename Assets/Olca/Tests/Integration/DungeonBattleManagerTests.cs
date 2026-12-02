@@ -3507,11 +3507,11 @@ namespace Olca.Tests.Integration
             var c=StartSelection();long revision=c.PersistentProgress.Revision;
             var first=SelectionButton(c,"DungeonChoice_0").GetComponentInChildren<UnityEngine.UI.Text>().text;
             var locked=SelectionButton(c,"DungeonChoice_1").GetComponentInChildren<UnityEngine.UI.Text>().text;
-            StringAssert.Contains("ミクリア",first);StringAssert.Contains("？？？",locked);StringAssert.DoesNotContain("selection-b",locked);StringAssert.Contains("ヒトつマエのダンジョンをクリア",locked);
+            StringAssert.Contains("未クリア",first);StringAssert.Contains("？？？",locked);StringAssert.DoesNotContain("selection-b",locked);StringAssert.Contains("一つ前のダンジョンをクリア",locked);
             var help=((UnityEngine.GameObject)Get(c,"pauseCanvas")).GetComponentsInChildren<UnityEngine.UI.Text>(false).Single(t=>t.name=="DungeonSelectionHelp").text;
-            StringAssert.Contains("ツウジョウジョウタイ / ムゾクセイ（カムイなし）",help);
+            StringAssert.Contains("通常状態 / 無属性（カムイなし）",help);
             var preview=((UnityEngine.GameObject)Get(c,"pauseCanvas")).GetComponentsInChildren<UnityEngine.UI.Text>(false).Single(t=>t.name=="DungeonPreviewInformation");
-            Assert.IsTrue(preview.gameObject.activeInHierarchy);StringAssert.Contains("テキゾクセイ: ムゾクセイ",preview.text);StringAssert.Contains("チケイ: ノーマル",preview.text);
+            Assert.IsTrue(preview.gameObject.activeInHierarchy);StringAssert.Contains("敵属性: ムゾクセイ",preview.text);StringAssert.Contains("地形: ノーマル",preview.text);
             KeyboardButton(c,"DungeonChoice_1");Assert.AreEqual(0,Get(c,"selectedDungeon"));Assert.AreEqual(revision,c.PersistentProgress.Revision);Assert.IsNull(c.PersistentProgress.NextDeparture);
         }
         [Test]
@@ -3519,12 +3519,12 @@ namespace Olca.Tests.Integration
         {
             var c=StartSelection(true);
             Assert.IsTrue(SelectionButton(c,"DungeonChoice_2").interactable);
-            StringAssert.Contains("ミクリア",SelectionButton(c,"DungeonChoice_2").GetComponentInChildren<UnityEngine.UI.Text>().text);Assert.IsEmpty(c.PersistentProgress.ClearedDungeons);
+            StringAssert.Contains("未クリア",SelectionButton(c,"DungeonChoice_2").GetComponentInChildren<UnityEngine.UI.Text>().text);Assert.IsEmpty(c.PersistentProgress.ClearedDungeons);
             var profile=c.PersistentProgress;long revision=profile.Revision;profile.ClearedDungeons=new[]{"selection-a"};profile.Revision++;profile.CommitId=System.Guid.NewGuid().ToString("N");
             Assert.IsTrue(((Olca.Unity.ClearReturnFileStore)Get(c,"clearReturnStore")).TryWrite(revision,profile,out var error),error);
             c=StartSelection();
-            StringAssert.Contains("クリアズみ",SelectionButton(c,"DungeonChoice_0").GetComponentInChildren<UnityEngine.UI.Text>().text);
-            StringAssert.Contains("ミクリア",SelectionButton(c,"DungeonChoice_1").GetComponentInChildren<UnityEngine.UI.Text>().text);
+            StringAssert.Contains("クリア済み",SelectionButton(c,"DungeonChoice_0").GetComponentInChildren<UnityEngine.UI.Text>().text);
+            StringAssert.Contains("未クリア",SelectionButton(c,"DungeonChoice_1").GetComponentInChildren<UnityEngine.UI.Text>().text);
             StringAssert.Contains("？？？",SelectionButton(c,"DungeonChoice_2").GetComponentInChildren<UnityEngine.UI.Text>().text);
             CollectionAssert.AreEqual(new[]{"selection-a"},c.PersistentProgress.ClearedDungeons);
         }
@@ -3930,7 +3930,7 @@ namespace Olca.Tests.Integration
             // 初手5枚でもカード報酬を提示するseedを明示し、50%抽選の偶然に依存しない。
             var c=Start(simulationSeed:0);var hud=(Olca.Presentation.Dungeon.DungeonHudView)Get(c,"dungeonHudView");var host=new UnityEngine.GameObject("BackgroundDeckCount",typeof(UnityEngine.RectTransform),typeof(UnityEngine.UI.Text));host.transform.SetParent(c.transform,false);var text=host.GetComponent<UnityEngine.UI.Text>();text.font=UnityEngine.Resources.GetBuiltinResource<UnityEngine.Font>("LegacyRuntime.ttf");var font=text.font;Set(hud,"deckCountText",text);
             Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);ToBattle(c);Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);
-            Assert.IsTrue(((CheckpointDto)Get(Model(c).Dungeon,"activeCheckpoint")).Battle.RewardOffered);var choices=Win(c);Call(c,"UpdateViews");Assert.IsFalse(host.activeSelf);Model(c).SelectCardReward(choices[0]);Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);Assert.AreSame(font,text.font);
+            Assert.IsTrue(((CheckpointDto)Get(Model(c).Dungeon,"activeCheckpoint")).Battle.RewardOffered);var choices=Win(c);Call(c,"UpdateViews");Assert.IsFalse(host.activeSelf);Model(c).SelectCardReward(choices[0]);Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);Assert.AreSame(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/LINESeedJP-Bold"),text.font);
         }
 
         private static void KeyboardButton(Olca.Application.Dungeon.DungeonBattleController controller, string name)
@@ -4107,6 +4107,14 @@ namespace Olca.Tests.Integration
                 c=StartCombatDefaults(18,180);Assert.AreEqual("J",c.GameplayKeyboardProfile.Bindings[("keyboard","battle","AttackPrimary")]);
                 Assert.AreEqual(100,c.PersistentProgress.Experience);Assert.AreEqual(2,c.PersistentProgress.Level);
             } finally { UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);Olca.Unity.GameplayPause.SetPaused(false);Olca.Unity.GameplayPause.UpdateInputBarrier(false);Olca.Unity.GameplayPause.AdvanceLogicalFrame();Olca.Unity.GameplayPause.AdvanceLogicalFrame(); }
+        }
+
+        [Test]
+        public void 外界504の起動中はダンジョンの操作HUDを隠し通常復帰で戻す()
+        {
+            var c=StartCombatDefaults(18,180);Call(c,"RefreshBasicAttackHud");var hud=(Olca.Presentation.Dungeon.BasicAttackHud)Get(c,"basicAttackHud");Assert.NotNull(hud);Assert.IsTrue(hud.gameObject.activeSelf);
+            Set(c,"outsideExplorationOpening",true);Call(c,"RefreshBasicAttackHud");Assert.IsFalse(hud.gameObject.activeSelf);
+            Set(c,"outsideExplorationOpening",false);Call(c,"RefreshBasicAttackHud");Assert.IsTrue(hud.gameObject.activeSelf);
         }
 
         [Test]
@@ -4434,7 +4442,7 @@ namespace Olca.Tests.Integration
             c.SetUserPaused(true); KeyboardButton(c, "OwnedCardsButton");
             Assert.IsFalse(((UnityEngine.GameObject)Get(c,"pauseOverlay")).activeSelf, "透過一覧の背後へメニューを重ねない");
             var view = (Olca.Presentation.Dungeon.ClearReturnView)Get(c, "clearReturnView");
-            Assert.IsTrue(view.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text.Contains("1/4マイ")));
+            Assert.IsTrue(view.GetComponentsInChildren<UnityEngine.UI.Text>().Any(t => t.text.Contains("1/4枚")));
             Assert.IsFalse(view.GetComponentsInChildren<UnityEngine.UI.Button>(true).Any(b => b.name == "NextDeparture" && b.gameObject.activeSelf));
             KeyboardButton(c, "CloseOwnedCards"); Assert.IsTrue(c.IsUserPaused); Assert.IsTrue(((UnityEngine.GameObject)Get(c,"pauseOverlay")).activeSelf); c.SetUserPaused(false);
             c = route ? Start() : Start(configure: setup);
@@ -4642,7 +4650,7 @@ namespace Olca.Tests.Integration
             Assert.AreEqual(0, next.Dungeon.PlayerPosition); Assert.IsFalse(next.Dungeon.IsJumping); Assert.IsFalse(next.Dungeon.IsDashing);
             Assert.AreSame(next.Dungeon, Get(Get(controller, "gameFieldView"), "dungeonSystem"));
             Assert.IsTrue((bool)Get(Get(controller, "gameFieldView"), "playerPositionUpdateEnabled"));
-            StringAssert.Contains("2カイ", ((UnityEngine.UI.Text)Get(Get(controller, "dungeonHudView"), "progressText")).text);
+            StringAssert.Contains("2階", ((UnityEngine.UI.Text)Get(Get(controller, "dungeonHudView"), "progressText")).text);
             Assert.IsFalse(controller.RetryMemoryCheckpoint()); old.SelectCardReward(null); old.TickFrame(17);
             Assert.AreEqual(1, transfers); Assert.AreEqual(1, Store(controller).Read().FloorIndex);
             Tick(controller, new LogicalInput { DashButtonDown = true }); Assert.IsTrue(next.Dungeon.IsDashing);
@@ -4771,7 +4779,7 @@ namespace Olca.Tests.Integration
             var hud = (Olca.Presentation.Dungeon.DungeonHudView)Get(controller, "dungeonHudView");
             Call(controller, "RefreshDungeonHud");
             var label = (UnityEngine.UI.Text)Get(hud, "progressText");
-            Assert.IsNotNull(label); Assert.AreEqual($"1カイ  0 / {dungeon.Map.TotalCellCount:F0}", label.text);
+            Assert.IsNotNull(label); Assert.AreEqual($"1階  0 / {dungeon.Map.TotalCellCount:F0}", label.text);
             Call(controller, "RefreshDungeonHud");
             Assert.AreSame(label, Get(hud, "progressText"));
             Assert.AreEqual(1, hud.GetComponentsInChildren<UnityEngine.UI.Text>(true).Count(t => t.name == "FloorProgressText"));

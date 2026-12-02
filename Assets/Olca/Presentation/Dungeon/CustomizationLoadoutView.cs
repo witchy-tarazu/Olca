@@ -37,7 +37,7 @@ namespace Olca.Presentation.Dungeon
         private Action Live(Action action){var context=Context;var owner=content;return()=>{if(this!=null&&CanInteract&&ReferenceEquals(Context,context)&&content==owner&&owner!=null&&owner.activeInHierarchy)action?.Invoke();};}
         public void Initialize(Font value,Action saveAction,Action cancelAction,Action retryAction)
         {
-            font=value;save=saveAction;cancel=cancelAction;retry=retryAction;
+            font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??value;save=saveAction;cancel=cancelAction;retry=retryAction;
             var rect=(RectTransform)transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;
             Olca.Presentation.Management.LiquidGlassMenu.Backdrop(gameObject.AddComponent<Image>());
             menu=new Olca.Unity.MenuPadScope(()=>CanInteract&&Olca.Unity.MenuPadScope.IsTopmost(transform));
@@ -46,19 +46,19 @@ namespace Olca.Presentation.Dungeon
         public void Open(CustomizationEditDraft value)=>OpenForContext(value,null);
         public void OpenForContext(CustomizationEditDraft value,string notice)
         {
-            if(value==null)throw new ArgumentNullException(nameof(value));EnsureManaged();draft=value;draftNotice=notice??"シュツゲキマエのヘンシュウ / ホゾンするまでハンエイしません";selectedPart=selectedInstance=null;rotation=PartRotation.None;
+            if(value==null)throw new ArgumentNullException(nameof(value));EnsureManaged();draft=value;draftNotice=notice??"出撃前の編集 / 保存するまで反映しません";selectedPart=selectedInstance=null;rotation=PartRotation.None;
             accessoryPage=partPage=offsetX=offsetY=0;message="変更はまだ保存されていません";pending=false;
             gameObject.SetActive(true);transform.SetAsLastSibling();Render("CancelCustomization");
         }
         public void Close(){if(ensureManagedVisible!=null&&Context?.IsCurrent==true)hideManaged();else HideManaged();}
-        public void SaveFailed(bool isPending){pending=isPending;message=isPending?"ホゾンがカンリョウしていません。サイシコウしてください":"ホゾンできません。トリケシしてヒラきナオしてください";Render(isPending?"RetryCustomizationSave":"CancelCustomization");}
+        public void SaveFailed(bool isPending){pending=isPending;message=isPending?"保存が完了していません。再試行してください":"保存できません。取消して開き直してください";Render(isPending?"RetryCustomizationSave":"CancelCustomization");}
         private void LateUpdate(){FitReference();menu?.Tick();}
         private void FitReference(){if(content==null)return;var available=((RectTransform)transform).rect.size;float scale=Mathf.Min(1,available.x/1920,available.y/1080);var rect=(RectTransform)content.transform;rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(.5f,.5f);rect.anchoredPosition=Vector2.zero;rect.sizeDelta=new Vector2(1920,1080);rect.localScale=Vector3.one*Mathf.Max(.01f,scale);foreach(var pair in labelSizes)if(pair.Key!=null)pair.Key.fontSize=pair.Value<34?Mathf.RoundToInt(pair.Value*(scale<.9f?1.12f:1)):pair.Value;}
         private void OnDisable(){Context?.NotifyHidden();Context=null;menu?.Suspend();draft=null;}
         private void OnDestroy(){ReleaseManagement();}
         private Text Label(string name,string text,float x,float y,float w,float h,int size=26)
         {
-            var label=CustomizationMenuElements.Label(content.transform,font,name,text,x,y,w,h,size);labelSizes[label]=size;return label;
+            var label=CustomizationMenuElements.Label(content.transform,font,name,text,x,y,w,h,size);label.lineSpacing=1f;labelSizes[label]=size;return label;
         }
         private Button Button(string name,string label,float x,float y,float w,float h,Action action,bool enabled=true)
         {
@@ -80,7 +80,7 @@ namespace Olca.Presentation.Dungeon
         }
         private void Candidate(Button b,string name,string state,bool selected)
         {
-            var t=b.GetComponentInChildren<Text>();t.text="";string display=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(name);var elements=System.Globalization.StringInfo.ParseCombiningCharacters(display);bool longName=elements.Length>12;string shown=longName?display.Substring(0,elements[12])+"…":display;var label=Label(b.name+"Name",shown,0,0,380,52,26);label.transform.SetParent(b.transform,false);label.rectTransform.anchoredPosition=new Vector2(-45,0);Reading(label);label.supportRichText=false;
+            var t=b.GetComponentInChildren<Text>();t.text="";string display=name;var elements=System.Globalization.StringInfo.ParseCombiningCharacters(display);bool longName=elements.Length>12;string shown=longName?display.Substring(0,elements[12])+"…":display;var label=Label(b.name+"Name",shown,0,0,380,52,26);label.transform.SetParent(b.transform,false);label.rectTransform.anchoredPosition=new Vector2(-45,0);Reading(label);label.supportRichText=false;label.resizeTextForBestFit=true;label.resizeTextMinSize=18;label.resizeTextMaxSize=29;
             var badge=Label(b.name+"State",state,0,0,110,48,22);badge.transform.SetParent(b.transform,false);badge.rectTransform.anchoredPosition=new Vector2(205,0);Olca.Presentation.Management.LiquidGlassMenu.ReadingText(badge);
             if(selected){var marker=new GameObject("SelectionMarker",typeof(RectTransform),typeof(Image));marker.transform.SetParent(b.transform,false);var image=marker.GetComponent<Image>();image.color=new Color(.07f,.42f,.53f,1);image.raycastTarget=false;var r=(RectTransform)marker.transform;r.anchoredPosition=new Vector2(-260,0);r.sizeDelta=new Vector2(5,42);}
             {var trigger=b.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();var owner=content;
@@ -88,7 +88,7 @@ namespace Olca.Presentation.Dungeon
                 Event(UnityEngine.EventSystems.EventTriggerType.PointerEnter,()=>{if(longName)ShowName(name);else HideName();});Event(UnityEngine.EventSystems.EventTriggerType.Select,()=>{if(longName)ShowName(name);else HideName();});
             }
         }
-        private void ShowName(string value){if(nameReadout==null)return;content.transform.Find("CustomizationSelection").gameObject.SetActive(false);var shape=content.transform.Find("SelectedPartShape");if(shape!=null)shape.gameObject.SetActive(false);nameReadoutText.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana("アイテムID（ジョウホウ）\n\n"+value);nameReadout.SetActive(true);Canvas.ForceUpdateCanvases();nameReadout.GetComponent<ScrollRect>().verticalNormalizedPosition=1;}
+        private void ShowName(string value){if(nameReadout==null)return;content.transform.Find("CustomizationSelection").gameObject.SetActive(false);var shape=content.transform.Find("SelectedPartShape");if(shape!=null)shape.gameObject.SetActive(false);nameReadoutText.text="アイテムID（情報）\n\n"+value;nameReadout.SetActive(true);Canvas.ForceUpdateCanvases();nameReadout.GetComponent<ScrollRect>().verticalNormalizedPosition=1;}
         private void HideName(){if(nameReadout!=null)nameReadout.SetActive(false);var title=content.transform.Find("CustomizationSelection");if(title!=null)title.gameObject.SetActive(true);var shape=content.transform.Find("SelectedPartShape");if(shape!=null)shape.gameObject.SetActive(true);}
         private void NameReadout()
         {
@@ -107,12 +107,12 @@ namespace Olca.Presentation.Dungeon
             }
             string instance=selectedInstance??Guid.NewGuid().ToString("N");
             if(draft.TryPlace(instance,selectedPart,point,rotation,out var reason)){selectedInstance=instance;Changed("Cell_"+x+"_"+y);}
-            else{message=reason==PartsLayoutError.LockedCell?"ミカイホウのマスです":reason==PartsLayoutError.Overlap?"パーツがカサなります":reason==PartsLayoutError.NotOwned?"ショジスウがタりません":"ハイチできないイチです";Render("Cell_"+x+"_"+y);}
+            else{message=reason==PartsLayoutError.LockedCell?"未解放のマスです":reason==PartsLayoutError.Overlap?"パーツが重なります":reason==PartsLayoutError.NotOwned?"所持数が足りません":"配置できない位置です";Render("Cell_"+x+"_"+y);}
         }
         private void Rotate()
         {
             var next=(PartRotation)(((int)rotation+90)%360);
-            if(selectedInstance!=null){var p=draft.Placements.Single(v=>v.InstanceId==selectedInstance);if(!draft.TryPlace(p.InstanceId,p.PartId,p.Anchor,next,out _)){message="このイチでは回転できません";Render("RotateCustomizationPart");return;}}
+            if(selectedInstance!=null){var p=draft.Placements.Single(v=>v.InstanceId==selectedInstance);if(!draft.TryPlace(p.InstanceId,p.PartId,p.Anchor,next,out _)){message="この位置では回転できません";Render("RotateCustomizationPart");return;}}
             rotation=next;Changed("RotateCustomizationPart");
         }
         private void Render(string focus)
@@ -120,11 +120,11 @@ namespace Olca.Presentation.Dungeon
             menu?.Suspend();labelSizes.Clear();content=CustomizationMenuElements.ReplaceContent(transform,content,"CustomizationContent");
             Face("EquipmentHeader",0,460,1800,110,true);Face("EquipmentInventory",-650,-5,600,850);Face("EquipmentBoard",330,90,1160,650,true);Face("EquipmentTools",330,-310,1160,165);Face("EquipmentFooter",0,-490,1800,100,true);
             Reading(Label("CustomizationTitle","装備・パーツ",-600,465,540,60,36),true);
-            Reading(Label("CustomizationDraftNotice",draftNotice,330,465,1120,60,24),true);
+            var notice=Reading(Label("CustomizationDraftNotice",draftNotice,330,465,1120,60,24),true);notice.resizeTextForBestFit=true;notice.resizeTextMinSize=18;notice.resizeTextMaxSize=27;
             Face("AccessoriesHeading",-650,390,570,60,true);Face("PartsHeading",-650,-65,570,55,true);
-            Reading(Label("CustomizationAccessoriesTitle",$"装飾品  {draft.Accessories.Count} / {draft.Catalog.AccessorySlots} ワク",-650,390,530,55),true);
+            Reading(Label("CustomizationAccessoriesTitle",$"装飾品  {draft.Accessories.Count} / {draft.Catalog.AccessorySlots} 枠",-650,390,530,55),true);
             var accessories=draft.OwnedAccessories.ToArray();int ap=Math.Max(1,(accessories.Length+PageSize-1)/PageSize);accessoryPage=Math.Min(accessoryPage,ap-1);
-            for(int i=0;i<PageSize&&accessoryPage*PageSize+i<accessories.Length;i++){string id=accessories[accessoryPage*PageSize+i];var row=Button("Accessory_"+id,"",-650,315-i*75,540,62,()=>{if(!draft.TryToggleAccessory(id))message="ソウビのワクがタりません";else message="変更はまだ保存されていません";Render("Accessory_"+id);},!pending);Candidate(row,id,draft.Accessories.Contains(id)?"ソウビ中":"コウホ",draft.Accessories.Contains(id));}
+            for(int i=0;i<PageSize&&accessoryPage*PageSize+i<accessories.Length;i++){string id=accessories[accessoryPage*PageSize+i];var row=Button("Accessory_"+id,"",-650,315-i*75,540,62,()=>{if(!draft.TryToggleAccessory(id))message="装備の枠が足りません";else message="変更はまだ保存されていません";Render("Accessory_"+id);},!pending);Candidate(row,id,draft.Accessories.Contains(id)?"装備中":"候補",draft.Accessories.Contains(id));}
             if(accessories.Length==0)Reading(Label("NoCustomizationAccessories","装飾品はありません",-650,240,520,90));
             Button("AccessoriesPrevious","前へ",-790,5,200,50,()=>{accessoryPage--;Render("AccessoriesNext");},!pending&&accessoryPage>0);Button("AccessoriesNext","次へ",-510,5,200,50,()=>{accessoryPage++;Render("AccessoriesPrevious");},!pending&&accessoryPage+1<ap);
             Reading(Label("CustomizationPartsTitle","所持パーツ / 配置数・所持数",-650,-65,530,50,24),true);
@@ -148,7 +148,7 @@ namespace Olca.Presentation.Dungeon
             Button("BoardUp","↑",300,-155,110,52,()=>{offsetY=Math.Max(0,offsetY-Rows);Render("BoardDown");},!pending&&offsetY>0);Button("BoardDown","↓",450,-155,110,52,()=>{offsetY+=Rows;Render("BoardUp");},!pending&&(long)offsetY+Rows<draft.Board.Height);
             Reading(Label("CustomizationSelection",selectedPart==null?"パーツを選んで\nマスを押してください":selectedPart,690,285,300,100,26),true,TextAnchor.MiddleCenter);
             if(selectedPart!=null&&draft.Catalog.Parts.TryGetValue(selectedPart,out var selectedShape))Shape(content.transform,"SelectedPartShape",selectedShape.RotatedCells(rotation),690,130,130);
-            Reading(Label("CustomizationSelectionState",selectedPart==null?"ミカイホウ: X\nハイチズミ: バンゴウ":(selectedInstance==null?"ハイチマエ":"ハイチズミをヘンシュウ")+" / "+(int)rotation+"ド",690,-10,300,100,22),true,TextAnchor.MiddleCenter);
+            Reading(Label("CustomizationSelectionState",selectedPart==null?"未解放: X\n配置済み: 番号":(selectedInstance==null?"配置前":"配置済みを編集")+" / "+(int)rotation+"度",690,-10,300,100,22),true,TextAnchor.MiddleCenter);
             Button("RotateCustomizationPart","回転",130,-270,300,65,Rotate,!pending&&selectedPart!=null);
             Button("RemoveCustomizationPart","外す",480,-270,300,65,()=>{draft.Remove(selectedInstance);selectedPart=selectedInstance=null;Changed("ClearCustomizationSelection");},!pending&&selectedInstance!=null);
             Button("ClearCustomizationSelection","選択を解除",305,-350,650,60,()=>{selectedPart=selectedInstance=null;Changed("RotateCustomizationPart");},!pending);

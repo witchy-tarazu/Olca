@@ -260,7 +260,7 @@ namespace Olca.Tests
                 var prefab = Resources.Load<GameObject>("OlcaSystem/DungeonHud"); Assert.IsNotNull(prefab);
                 var profile = Olca.Unity.UnityInputProvider.CreateDefaultKeyboardProfile();
                 var device = Olca.Unity.InputGuideActivity.Current;
-                string expected = Olca.Presentation.CustomScreen.CustomDisplay.Katakana(GameFieldView.FormatGameplayInstructionsForDevice(profile, phase, device));
+                string expected = phase==Olca.Core.Logic.Integration.GamePhase.Dungeon?GameFieldView.FormatGameplayInstructionsForDevice(profile,phase,device,true):Olca.Presentation.CustomScreen.CustomDisplay.Katakana(GameFieldView.FormatGameplayInstructionsForDevice(profile, phase, device));
                 UnityEngine.UI.Text Guide(GameObject hud) => System.Linq.Enumerable.Single(hud.GetComponentsInChildren<UnityEngine.UI.Text>(true), t => t.name == "InstructionText");
                 var oldHud = UnityEngine.Object.Instantiate(prefab, root.transform, false);
                 var first = Guide(oldHud); int oldId = first.GetInstanceID();
