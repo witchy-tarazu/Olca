@@ -49,7 +49,7 @@ namespace Olca.Tests
             }finally{if(root!=null)UnityEngine.Object.DestroyImmediate(root);Olca.Unity.BattleVisualClock.Refresh();}
         }
         [Test]
-        public void 受取画面の再生成は指定フォントと配置を保持し古いボタンから確定しない()
+        public void 受取画面の再生成は日本語フォントと配置を保持し古いボタンから確定しない()
         {
             var root=new GameObject("AcquisitionRebuild",typeof(RectTransform),typeof(Canvas));
             try{
@@ -59,11 +59,11 @@ namespace Olca.Tests
                 var plan=new CustomizationAcquisitionDefinition("test",1,new[]{grant},new Dictionary<string,string>{{id,"テスト"}}).Snapshot;
                 view.Open(plan,new CustomizationProgress());
                 Button Find(string name)=>view.GetComponentsInChildren<Button>().Single(v=>v.name==name);
-                var old=Find("AcquisitionCandidate_"+id);// 左側候補列の新配置を検証し、フォントと旧入力の寿命の期待値は維持する。
+                var old=Find("AcquisitionCandidate_"+id);// 左側候補列の新配置を検証し、旧入力の寿命の期待値は維持する。
                 Assert.AreEqual(new Vector2(620,80),old.GetComponent<RectTransform>().sizeDelta);Assert.AreEqual(new Vector2(-620,255),old.GetComponent<RectTransform>().anchoredPosition);old.onClick.Invoke();
-                // 現行テーマはボタンの操作ラベルを太字にし、候補名・状態・本文は注入フォントを保持する。
+                // 受取管理画面だけ日本語書体を使い、全ラベルの一致と旧入力の寿命を検査する。
                 var buttonFont=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold");Assert.IsNotNull(buttonFont);
-                foreach(var text in view.GetComponentsInChildren<Text>()){var button=text.GetComponentInParent<Button>();bool actionLabel=button!=null&&text.name==button.name+"Label";Assert.AreSame(actionLabel?buttonFont:font,text.font,text.name);}Assert.DoesNotThrow(()=>old.onClick.Invoke());Assert.AreEqual(0,received);
+                foreach(var text in view.GetComponentsInChildren<Text>())Assert.AreSame(buttonFont,text.font,text.name);Assert.DoesNotThrow(()=>old.onClick.Invoke());Assert.AreEqual(0,received);
                 Find("ClaimCustomizationAcquisition").onClick.Invoke();Assert.AreEqual(1,received);
                 view.Close();Assert.DoesNotThrow(()=>old.onClick.Invoke());Assert.AreEqual(1,received);
             }finally{UnityEngine.Object.DestroyImmediate(root);}

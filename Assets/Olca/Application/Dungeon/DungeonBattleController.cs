@@ -913,7 +913,7 @@ namespace Olca.Application.Dungeon
         private void OpenCustomizationUnlocks()
         {
             if(!CustomizationUiLive||clearReturnView?.ManagementContext?.DialogBlocksInput==true||!IsProgressHub||clearReturnSession.HasPendingSave||customizationCatalog==null)return;
-            if(!TryGetCustomizationLayout(out _,out _)){clearReturnError="ホゾンとテイギがイッチしません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return;}
+            if(!TryGetCustomizationLayout(out _,out _)){clearReturnError="保存と定義が一致しません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return;}
             customizationUnlockWasOpen=true;customizationUnlockSavePending=false;
             hostPanels.Show("equipment-unlock");customizationUnlockView.PrepareManagedOpen();clearReturnView.Hide();customizationUnlockView.Open(customizationCatalog,clearReturnSession.CustomizationSnapshot);RefreshProgressActions();
         }
@@ -937,16 +937,16 @@ namespace Olca.Application.Dungeon
         public bool TryGetCustomizationSources(out Olca.Core.Logic.Customization.CustomizationLoadoutSources sources,out string error)
         {
             sources=null;error=null;
-            if(clearReturnSession?.Ready!=true||customizationCatalog==null){error="ソウビテイギがミトウロクです";return false;}
+            if(clearReturnSession?.Ready!=true||customizationCatalog==null){error="装備定義が未登録です";return false;}
             try{sources=new Olca.Core.Logic.Customization.CustomizationLoadoutSources(customizationCatalog,clearReturnSession.CustomizationSnapshot);return true;}
-            catch(System.ArgumentException){error="ホゾンとテイギがイッチしません";return false;}
+            catch(System.ArgumentException){error="保存と定義が一致しません";return false;}
         }
         private void OpenCustomizationEditor()
         {
             if (!CustomizationUiLive || clearReturnView?.ManagementContext?.DialogBlocksInput==true || !IsProgressHub || clearReturnSession.HasPendingSave || customizationCatalog == null) return;
             try {
                 customizationDraft = new Olca.Core.Logic.Customization.CustomizationEditDraft(customizationCatalog, clearReturnSession.CustomizationSnapshot, clearReturnSession.Snapshot.Revision);
-            } catch (System.ArgumentException) { clearReturnError="ホゾンとテイギがイッチしません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return; }
+            } catch (System.ArgumentException) { clearReturnError="保存と定義が一致しません";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();return; }
             customizationSavePending = false;
             hostPanels.Show("equipment-loadout");customizationEditorView.PrepareManagedOpen();clearReturnView.Hide();customizationEditorView.Open(customizationDraft); RefreshProgressActions();
         }
@@ -999,7 +999,7 @@ namespace Olca.Application.Dungeon
                 customizationAcquisitionPending=clearReturnSession.HasPendingSave;
                 if(!prepared&&!customizationAcquisitionPending)throw new System.ArgumentException(clearReturnSession.Error);
                 hostPanels.Show("equipment-acquisition");customizationAcquisitionView.PrepareManagedOpen();clearReturnView.Hide();customizationAcquisitionView.Open(clearReturnSession.FindCustomizationAcquisition(customizationAcquisitionContext),clearReturnSession.CustomizationSnapshot,customizationAcquisitionPending,customizationCatalog);RefreshProgressActions();
-            }catch(System.ArgumentException){clearReturnError="ソウビのコウホをカクニンできません。ホゾンをホジしています";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();}
+            }catch(System.ArgumentException){clearReturnError="装備の候補を確認できません。保存を保持しています";if(initialHub||outsideDungeonSelection)ShowDungeonSelection();else ShowClearReturn();}
         }
         private void ClaimCustomizationAcquisition(string requestId)
         {
@@ -1486,7 +1486,7 @@ namespace Olca.Application.Dungeon
                 (panel,context)=>{
                     if(!OutsideEquipmentOwnerLive||outsideEquipmentDraft==null)throw new System.OperationCanceledException();
                     SetPausePanelVisible(false);var view=panel.GetComponent<CustomizationLoadoutView>();view.ShowManaged(context);
-                    view.OpenForContext(outsideEquipmentDraft,"タンサク / ホゾンゴにハンエイ / ヒタイセイ "+outsideEquipmentActor.Resistances.Fire+"%・ドクジカンタイセイ "+outsideEquipmentActor.StatusResistances.Poison+"% / フロート "+(outsideEquipmentActor.TerrainState.IsFloating?"ON":"OFF"));
+                    view.OpenForContext(outsideEquipmentDraft,"探索 / 保存後に反映 / 火耐性 "+outsideEquipmentActor.Resistances.Fire+"%・毒時間耐性 "+outsideEquipmentActor.StatusResistances.Poison+"% / フロート "+(outsideEquipmentActor.TerrainState.IsFloating?"ON":"OFF"));
                     if(outsideEquipmentPending)view.SaveFailed(true);
                 },panel=>{if(panel!=null)panel.GetComponent<CustomizationLoadoutView>().HideManaged();});
         }
@@ -1747,7 +1747,7 @@ namespace Olca.Application.Dungeon
                 customizationEditorButton.gameObject.SetActive(allowProgressActions&&IsProgressHub);
                 customizationEditorButton.interactable=customizationCatalog!=null&&!clearReturnSession.HasPendingSave;
                 var label=customizationEditorButton.GetComponentInChildren<Text>();
-                label.text=customizationCatalog==null?"ソウビ・パーツ\n（ミトウロク）":Olca.Application.Management.TrialCustomizationDefinitions.IsTrialBoard(customizationCatalog.BoardId)?"装備・パーツ（仮）":"装備・パーツ";
+                label.text=customizationCatalog==null?"装備・パーツ\n（未登録）":Olca.Application.Management.TrialCustomizationDefinitions.IsTrialBoard(customizationCatalog.BoardId)?"装備・パーツ（仮）":"装備・パーツ";
                 // 未登録注記の2行だけ、既存の外形と上下の装飾内に余白を確保する。
                 label.resizeTextMaxSize=customizationCatalog==null?24:30;
             }
