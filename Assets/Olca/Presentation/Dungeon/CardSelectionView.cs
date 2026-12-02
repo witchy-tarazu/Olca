@@ -279,7 +279,7 @@ namespace Olca.Presentation.Dungeon
         private Font font;
         // 明示した管理画面だけ原文で表示する。Custom・戦闘の共通書体には波及しない。
         private bool NaturalDepartureMenu => content!=null&&content.name=="DungeonSelectionContents";
-        private bool NaturalManagementText => content!=null&&content.name is "DungeonSelectionContents" or "ReturnContents" or "TokenExchangeContents" or "StyleSelectionContents";
+        private bool NaturalManagementText => content!=null&&content.name is "DungeonSelectionContents" or "ReturnContents" or "TokenExchangeContents" or "StyleSelectionContents" or "CardCollectionContents" or "RecipeResultDetails" or "DungeonVisitContents" or "VisitRemovalContents";
         private string ManagementShortName(string value,int maximum)
         {
             if(!NaturalManagementText)return CustomizationMenuElements.ShortName(value,maximum);
@@ -331,7 +331,7 @@ namespace Olca.Presentation.Dungeon
             if(shopGuide==null||!shopGuide.gameObject.activeInHierarchy)return;
             bool pad=Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad;
             string Key(string action,string keyboard)=>pad?Olca.Unity.UnityInputProvider.GamepadBindingLabel(Olca.Unity.UnityInputProvider.ActiveGamepadProfile.Bindings.TryGetValue(("gamepad","menu",action),out var value)?value:null):keyboard;
-            shopGuide.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(shopGuideBlocked?"保存待ち: 操作を停止しています":Key("Decide","Enter")+": 商品選択 / 購入する    "+Key("Cancel","Esc")+": "+(shopGuideSelected?"選択取消":"退出して保存"));
+            shopGuide.text=(shopGuideBlocked?"保存待ち: 操作を停止しています":Key("Decide","Enter")+": 商品選択 / 購入する    "+Key("Cancel","Esc")+": "+(shopGuideSelected?"選択取消":"退出して保存"));
         }
         private void SetMenu(Transform root,Action back,string preferred,bool force=false,ScrollRect scroll=null,bool directionScroll=true,bool resetMissing=false)
         {
@@ -510,7 +510,7 @@ namespace Olca.Presentation.Dungeon
             CommerceFace("CollectionHeader",0,405,1760,170);
             Text("CollectionTitle","カード図鑑",0,455,1500,70,36);
             var status=Text("CollectionStatus",error??"永続入手で登録。融合の公開履歴はカード入手と別に保存します。",0,360,1700,80,24);
-            AddTrailingTextDetails(status,"CollectionStatusDetails","ズカンのメッセージ");
+            AddTrailingTextDetails(status,"CollectionStatusDetails","図鑑のメッセージ");
             Button("CardCollectionTab","カード",-420,265,750,60,()=>{recipesTab=false;collectionPage=0;RenderCollection(cards,recipes,pending,error,close,retrySave,icon,"CardCollectionTab",cardDetails);});
             Button("RecipeCollectionTab","融合レシピ",420,265,750,60,()=>{recipesTab=true;collectionPage=0;RenderCollection(cards,recipes,pending,error,close,retrySave,icon,"RecipeCollectionTab",cardDetails);});
             int count=recipesTab?recipes.Length:cards.Length;const int perPage=4;int pages=Math.Max(1,(count+perPage-1)/perPage);collectionPage=Math.Min(collectionPage,pages-1);
@@ -521,7 +521,7 @@ namespace Olca.Presentation.Dungeon
             void RowText(string value,int row,int index,float y){
                 var label=Text("CollectionRow_"+row,value,-100,y,1300,100,25);
                 label.alignment=TextAnchor.MiddleLeft;
-                AddTrailingTextDetails(label,"CollectionRow_"+index+"Details","ズカンのジョウホウ");
+                AddTrailingTextDetails(label,"CollectionRow_"+index+"Details","図鑑の情報");
             }
             for(int n=0;n<perPage&&collectionPage*perPage+n<count;n++){
                 int index=collectionPage*perPage+n;float y=155-n*110;
@@ -537,7 +537,7 @@ namespace Olca.Presentation.Dungeon
                         CollectionIcon("RecipeDetailIcon",result,-785,435,80,icon);
                         var performance=Text("RecipePerformance",row.Performance,0,100,1600,500,30);
                         performance.alignment=TextAnchor.UpperLeft;
-                        AddTrailingTextDetails(performance,"RecipePerformanceDetails","レシピのセイノウ");
+                        AddTrailingTextDetails(performance,"RecipePerformanceDetails","レシピの性能");
                         Text("RecipeKnowledgeNotice","レシピの公開情報です。カード本体の入手済み登録とは別です。",0,-250,1650,80,24);FitRecipeReading();
                         Action back=()=>RenderCollection(cards,recipes,pending,error,close,retrySave,icon,"RecipeDetails_"+index,cardDetails);
                         collectionBackAction=back;Button("CloseRecipeDetails","レシピへ戻る（Esc）",0,-430,850,75,back);CollectionFocus("CloseRecipeDetails");
@@ -807,7 +807,7 @@ namespace Olca.Presentation.Dungeon
                 var button=Button("VisitOption_"+i,option==null?(selected==i?"［選択中］ ":"")+names[i]:"",0,y,1660,rowHeight-16,()=>choose(slot));button.interactable=!blocked&&enabled[i];
                 if(option!=null){
                     var card=option.Card;bool descriptionVisible=card!=null;float nameHeight=descriptionVisible?Mathf.Min(64,Mathf.Max(44,rowHeight*.38f)):Mathf.Max(40,rowHeight-32);float descriptionHeight=Mathf.Min(52,Mathf.Max(32,rowHeight-40-nameHeight-6));float labelY=descriptionVisible?rowHeight/2-20-nameHeight/2:0;float descriptionY=-rowHeight/2+20+descriptionHeight/2;
-                    var label=button.GetComponentInChildren<UnityEngine.UI.Text>();label.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(option.Label);label.alignment=TextAnchor.MiddleLeft;label.fontSize=30;label.resizeTextMaxSize=30;label.rectTransform.sizeDelta=new Vector2(980,nameHeight);label.rectTransform.anchoredPosition=new Vector2(-150,labelY);
+                    var label=button.GetComponentInChildren<UnityEngine.UI.Text>();label.text=option.Label;label.alignment=TextAnchor.MiddleLeft;label.fontSize=30;label.resizeTextMaxSize=30;label.rectTransform.sizeDelta=new Vector2(980,nameHeight);label.rectTransform.anchoredPosition=new Vector2(-150,labelY);
                     var price=Text("VisitPrice_"+i,$"{option.Price} 通貨",590,y+labelY,400,nameHeight,30);price.alignment=TextAnchor.MiddleRight;price.resizeTextForBestFit=true;price.resizeTextMinSize=20;price.resizeTextMaxSize=30;
                     string state=purchased!=null&&i<purchased.Count&&purchased[i]?"購入済み":selected==i?"選択中":"";var stateLabel=Text("VisitState_"+i,state,590,y+descriptionY,400,32,22);stateLabel.alignment=TextAnchor.MiddleRight;
                     if(card!=null){if(descriptionVisible){var description=Text("VisitDescription_"+i,card.Description,-150,y+descriptionY,980,descriptionHeight,22);description.alignment=TextAnchor.MiddleLeft;description.resizeTextForBestFit=true;description.resizeTextMinSize=20;description.resizeTextMaxSize=22;}var sprite=icon?.Invoke(card);if(sprite!=null)CollectionIcon("VisitCardIcon_"+i,card,-740,y,Mathf.Min(90,rowHeight-32),_=>sprite);}
@@ -865,7 +865,7 @@ namespace Olca.Presentation.Dungeon
             for(int row=0;row<rows&&removalPage*rows+row<names.Length;row++){
                 int index=removalPage*rows+row;float y=254-row*96;var card=cards!=null&&index<cards.Count?cards[index]:null;
                 var button=Button("RemovalCard_"+index,card==null?(selected[index]?"［削除対象］ ":"")+names[index]:"",0,y,1660,88,()=>choose(index));button.interactable=!blocked;
-                if(card!=null){var label=button.GetComponentInChildren<UnityEngine.UI.Text>();label.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(card.Name+new string('★',(int)card.ExceedLevel));label.alignment=TextAnchor.MiddleLeft;label.fontSize=28;label.resizeTextMaxSize=28;label.rectTransform.anchoredPosition=new Vector2(-120,14);label.rectTransform.sizeDelta=new Vector2(980,40);
+                if(card!=null){var label=button.GetComponentInChildren<UnityEngine.UI.Text>();label.text=card.Name+new string('★',(int)card.ExceedLevel);label.alignment=TextAnchor.MiddleLeft;label.fontSize=28;label.resizeTextMaxSize=28;label.rectTransform.anchoredPosition=new Vector2(-120,14);label.rectTransform.sizeDelta=new Vector2(980,40);
                     var provenance=Text("RemovalOrigin_"+index,obtained!=null&&index<obtained.Count&&obtained[index]?"攻略中取得・持帰り履歴は保持":"持込・永続所持は保持",-120,y-22,980,32,20);provenance.alignment=TextAnchor.MiddleLeft;
                     Text("RemovalCost_"+index,$"コスト {card.GetFinalCost()}",620,y+14,330,36,22).alignment=TextAnchor.MiddleRight;Text("RemovalPower_"+index,$"威力 {CollectionDisplay.PowerText(card)}",620,y-14,330,36,22).alignment=TextAnchor.MiddleRight;
                     var sprite=icon?.Invoke(card);if(sprite!=null)CollectionIcon("RemovalCardIcon_"+index,card,-790,y,56,_=>sprite);
@@ -1723,8 +1723,8 @@ namespace Olca.Presentation.Management
             if(collection){var header=popup.widgets.Face("CollectionReadonlyHeader");var hr=header.rectTransform;hr.anchorMin=new Vector2(0,1);hr.anchorMax=Vector2.one;hr.sizeDelta=new Vector2(-180,110);hr.anchoredPosition=new Vector2(0,-90);var reading=popup.widgets.Face("CollectionReadonlyReading");var rr=reading.rectTransform;rr.anchorMin=new Vector2(0,1);rr.anchorMax=Vector2.one;rr.pivot=new Vector2(.5f,1);rr.anchoredPosition=new Vector2(0,-160);rr.sizeDelta=new Vector2(-160,1);}
             var title=popup.widgets.Text("ReadonlyCardTitle",titleText,0,450,1700,70,36);title.rectTransform.anchorMin=new Vector2(0,1);title.rectTransform.anchorMax=Vector2.one;title.rectTransform.sizeDelta=new Vector2(-220,70);title.rectTransform.anchoredPosition=new Vector2(0,-90);
             var area=new GameObject("ReadonlyCardScroll",typeof(RectTransform),typeof(Image),typeof(RectMask2D),typeof(ScrollRect));area.transform.SetParent(popup.transform,false);var ar=(RectTransform)area.transform;ar.anchorMin=new Vector2(.08f,.2f);ar.anchorMax=new Vector2(.92f,collection?1:.86f);ar.offsetMin=Vector2.zero;ar.offsetMax=collection?new Vector2(0,-180):Vector2.zero;area.GetComponent<Image>().color=new Color(0,0,0,.02f);
-            var text=popup.widgets.Text("ReadonlyCardPerformance",value,0,0,1500,600,30);text.supportRichText=false;text.alignment=TextAnchor.UpperLeft;text.transform.SetParent(area.transform,false);text.rectTransform.anchorMin=new Vector2(0,1);text.rectTransform.anchorMax=Vector2.one;text.rectTransform.pivot=new Vector2(.5f,1);text.rectTransform.anchoredPosition=Vector2.zero;text.rectTransform.sizeDelta=Vector2.zero;
-            if(card!=null)Olca.Presentation.CustomScreen.CardAttackPropertyIcons.Bind(text,card,Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value));
+            var text=popup.widgets.Text("ReadonlyCardPerformance",value,0,0,1500,600,30);text.supportRichText=false;if(natural)text.lineSpacing=1f;text.alignment=TextAnchor.UpperLeft;text.transform.SetParent(area.transform,false);text.rectTransform.anchorMin=new Vector2(0,1);text.rectTransform.anchorMax=Vector2.one;text.rectTransform.pivot=new Vector2(.5f,1);text.rectTransform.anchoredPosition=Vector2.zero;text.rectTransform.sizeDelta=Vector2.zero;
+            if(card!=null)Olca.Presentation.CustomScreen.CardAttackPropertyIcons.Bind(text,card,natural?value:Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value));
             popup.inputScroll=area.GetComponent<ScrollRect>();popup.inputScroll.viewport=ar;popup.inputScroll.content=text.rectTransform;popup.inputScroll.horizontal=false;popup.inputScroll.movementType=ScrollRect.MovementType.Clamped;
             popup.cancel=popup.widgets.Button("CloseReadonlyCardDetails","戻る / East・Esc",0,-440,850,75);var close=(RectTransform)popup.cancel.transform;close.anchorMin=close.anchorMax=new Vector2(.5f,0);close.anchoredPosition=new Vector2(0,100);if(!collection)popup.ApplyStandardReadingLook();popup.CaptureFeedback();return popup;
         }
