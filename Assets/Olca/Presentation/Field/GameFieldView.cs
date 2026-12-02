@@ -1750,7 +1750,6 @@ namespace Olca.Presentation.Field
     public sealed class DialogueView : MonoBehaviour
     {
         private DialogueSession owner;private Font font;private Text title,body;private ScrollRect scroll;private GameObject content;
-        private string readingSource,readingText;private int[] readingOffsets;
         private Button next,fast,history,skip,pause;private readonly List<Button> choices=new List<Button>();
         private Olca.Unity.MenuPadScope menu;private string navigationKey,restoredFocus;
         private Olca.Presentation.Management.ManagedScreenContext context;private Olca.Presentation.Management.DialogManager dialogs;
@@ -1772,7 +1771,7 @@ namespace Olca.Presentation.Field
             if(popupOrigin==null){var selected=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;popupOrigin=selected!=null&&selected.transform.IsChildOf(transform)?selected:(skipMode?skip.gameObject:history.gameObject);}
             Olca.Presentation.Management.ReturnDialog dialog;
             if(skipMode){
-                var confirmation=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="DialogueSkipConfirmation",TitleName="DialogueTitle",Title="会話のスキップ確認",MessageName="DialogueText",Message="この会話を終了しますか？",ConfirmName="DialogueNext",ConfirmLabel="スキップして終了",CancelName="DialogueHistory",CancelLabel="取消して戻る",Layout=new Olca.Presentation.Management.ConfirmationLayout{TitlePosition=new Vector2(0,400),TitleSize=new Vector2(1400,100),MessagePosition=new Vector2(0,100),MessageSize=new Vector2(1480,420),MessageAlignment=TextAnchor.UpperLeft,ButtonFontSize=26,ConfirmPosition=new Vector2(-600,-360),CancelPosition=new Vector2(200,-360),ButtonSize=new Vector2(350,75),ReadingName="DialogueScroll",ReadingPosition=new Vector2(0,100),ReadingSize=new Vector2(1500,440),ReadingColor=new Color(.2f,.5f,.6f,.035f)}});
+                var confirmation=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="DialogueSkipConfirmation",NaturalJapanese=true,TitleName="DialogueTitle",Title="会話のスキップ確認",MessageName="DialogueText",Message="この会話を終了しますか？",ConfirmName="DialogueNext",ConfirmLabel="スキップして終了",CancelName="DialogueHistory",CancelLabel="取消して戻る",Layout=new Olca.Presentation.Management.ConfirmationLayout{TitlePosition=new Vector2(0,400),TitleSize=new Vector2(1400,100),MessagePosition=new Vector2(0,100),MessageSize=new Vector2(1480,420),MessageAlignment=TextAnchor.UpperLeft,ButtonFontSize=26,ConfirmPosition=new Vector2(-600,-360),CancelPosition=new Vector2(200,-360),ButtonSize=new Vector2(350,75),ReadingName="DialogueScroll",ReadingPosition=new Vector2(0,100),ReadingSize=new Vector2(1500,440),ReadingColor=new Color(.2f,.5f,.6f,.035f)}});
                 confirmation.CanConfirm=()=>SamePopup(captured,current,epoch)&&captured.SkipConfirmationOpen&&captured.Script.CanSkip;confirmation.Finished+=result=>FinishPopup(confirmation,captured,current,epoch,ticket,true,result);dialog=confirmation;
             }else{
                 var reading=Olca.Presentation.Management.DialogueBacklogDialog.Create(transform,font,captured.Backlog,backlogPosition);reading.Finished+=result=>FinishPopup(reading,captured,current,epoch,ticket,false,result);dialog=reading;
@@ -1798,9 +1797,9 @@ namespace Olca.Presentation.Field
         private void OnDisable(){CancelPopup();menu?.Suspend();navigationKey=null;context?.NotifyHidden();}
         private void OnDestroy(){CancelPopup();context?.NotifyHidden();context=null;dialogs=null;owner=null;menu?.Dispose();menu=null;pauseAction=null;backlogPosition=null;popupOrigin=null;restoredFocus=null;}
         private void CancelMenu(){if(CanAct)Refresh();}
-        private Text Label(string name,Transform parent,Vector2 pos,Vector2 size,int fontSize){var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(parent,false);var text=obj.GetComponent<Text>();text.font=font;text.fontSize=fontSize;text.supportRichText=false;text.alignment=TextAnchor.MiddleCenter;Olca.Presentation.Dungeon.UiLook.Label(text);text.rectTransform.anchoredPosition=pos;text.rectTransform.sizeDelta=size;return text;}
+        private Text Label(string name,Transform parent,Vector2 pos,Vector2 size,int fontSize){var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(parent,false);var text=obj.GetComponent<Text>();text.font=font;text.fontSize=fontSize;text.supportRichText=false;text.alignment=TextAnchor.MiddleCenter;Olca.Presentation.Dungeon.UiLook.Label(text);text.lineSpacing=1f;text.rectTransform.anchoredPosition=pos;text.rectTransform.sizeDelta=size;return text;}
         private Button Make(string name,string label,Vector2 pos,Vector2 size,Transform parent=null){var obj=new GameObject(name,typeof(RectTransform),typeof(Image),typeof(Button));obj.transform.SetParent(parent??content.transform,false);var rect=(RectTransform)obj.transform;rect.anchoredPosition=pos;rect.sizeDelta=size;var button=obj.GetComponent<Button>();var text=Label(name+"Label",obj.transform,Vector2.zero,size-new Vector2(16,8),26);text.text=label;Olca.Presentation.Dungeon.UiLook.Button(button);return button;}
-        public void Initialize(Font font,System.Action pauseAction){this.font=font;this.pauseAction=pauseAction;var rect=(RectTransform)transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;gameObject.AddComponent<Image>().color=Olca.Presentation.Dungeon.UiLook.Surface;
+        public void Initialize(Font font,System.Action pauseAction){this.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font;this.pauseAction=pauseAction;var rect=(RectTransform)transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;gameObject.AddComponent<Image>().color=Olca.Presentation.Dungeon.UiLook.Surface;
             content=new GameObject("DialogueContents",typeof(RectTransform));content.transform.SetParent(transform,false);var cr=(RectTransform)content.transform;cr.anchorMin=Vector2.zero;cr.anchorMax=Vector2.one;cr.offsetMin=cr.offsetMax=Vector2.zero;
             title=Label("DialogueTitle",content.transform,new Vector2(0,400),new Vector2(1400,100),32);
             var area=new GameObject("DialogueScroll",typeof(RectTransform),typeof(Image),typeof(RectMask2D),typeof(ScrollRect));area.transform.SetParent(content.transform,false);var ar=(RectTransform)area.transform;ar.anchoredPosition=new Vector2(0,100);ar.sizeDelta=new Vector2(1500,440);
@@ -1813,40 +1812,14 @@ namespace Olca.Presentation.Field
         private void OnEnable(){rendered=-1;navigationKey=null;}
         public void Bind(DialogueSession value){CancelPopup();popupOrigin=null;restoredFocus=null;generation++;bindEpoch++;menu?.Suspend();navigationKey=null;owner=value;rendered=-1;renderedNode=-1;choiceNode=-1;backlogPosition=null;gameObject.SetActive(value!=null);if(value==null){body.text="";title.text="";foreach(var b in choices)b.gameObject.SetActive(false);}Refresh();}
         private void Action(Button button,string label,bool enabled,System.Action<DialogueSession> action){button.gameObject.SetActive(true);button.interactable=enabled;button.GetComponentInChildren<Text>().text=label;button.onClick=new Button.ButtonClickedEvent();var captured=owner;long version=captured.Version;int epoch=generation;button.onClick.AddListener(()=>{if(epoch==generation&&ReferenceEquals(owner,captured)&&captured.Version==version&&CanAct)action(captured);});}
-        // Sessionの原文ステップは維持し、会話本文だけ全文の読みを先に確定する。
-        private string ReadableDialogueText()
-        {
-            string source=owner.Current.Text;
-            if(readingSource!=source){readingSource=source;readingText=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(source);readingOffsets=null;}
-            if(owner.TextComplete)return readingText;
-            string visible=owner.VisibleText;
-            if(visible.Length==0||readingText==source)return visible;
-            if(readingOffsets==null){
-                readingOffsets=new int[source.Length+1];int input=0,output=0;
-                foreach(System.Text.RegularExpressions.Match word in System.Text.RegularExpressions.Regex.Matches(source,@"[一-鿿々]+")){
-                    for(;input<word.Index;input++,output++)readingOffsets[input+1]=output+1;
-                    // 共有変換が参照する直後の一文字も渡す（一つ・全て・支払い）。部分漢字では読まない。
-                    bool following=word.Index+word.Length<source.Length;
-                    string reading=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(source.Substring(word.Index,word.Length+(following?1:0)));
-                    if(following)reading=reading.Substring(0,reading.Length-1);
-                    int[] elements=System.Globalization.StringInfo.ParseCombiningCharacters(reading);
-                    for(int n=1;n<=word.Length;n++){
-                        int shown=(int)((long)elements.Length*n/word.Length);
-                        readingOffsets[input+n]=output+(shown==elements.Length?reading.Length:elements[shown]);
-                    }
-                    input+=word.Length;output+=reading.Length;
-                }
-                for(;input<source.Length;input++,output++)readingOffsets[input+1]=output+1;
-            }
-            return readingText.Substring(0,Mathf.Clamp(readingOffsets[visible.Length],0,readingText.Length));
-        }
+        // Sessionの原文文字要素と論理時計をそのまま表示する。共有変換や進行は変更しない。
         public void Refresh(){if(this==null||owner==null||!owner.IsOpen||presentationPaused)return;if(rendered==owner.Version&&!(popup==null&&(owner.SkipConfirmationOpen||owner.BacklogOpen)))return;rendered=owner.Version;generation++;
             var captured=owner;var current=context;int epoch=bindEpoch,action=generation;long version=captured.Version;pause.onClick=new Button.ButtonClickedEvent();pause.onClick.AddListener(()=>{if(epoch==bindEpoch&&action==generation&&captured.Version==version&&ReferenceEquals(owner,captured)&&ReferenceEquals(context,current)&&CanPause)pauseAction?.Invoke();});
             if(owner.SkipConfirmationOpen||owner.BacklogOpen){PresentPopup(owner.SkipConfirmationOpen);return;}
             if(popup!=null)CancelPopup();backlogPosition=null;content.SetActive(true);foreach(var b in choices)b.gameObject.SetActive(false);
             title.text=owner.Current.Speaker;Action(next,!owner.TextComplete?"全文表示":owner.Index==owner.Script.Lines.Count-1?"閉じる":"次へ",!owner.WaitingForChoice,s=>s.Decide());Action(fast,owner.FastForward?(owner.WaitingForChoice?"早送り：選択待ち":"早送り：ON"):"早送り：OFF",true,s=>s.ToggleFastForward());Action(history,"バックログ",true,s=>s.ToggleBacklog());Action(skip,owner.Script.CanSkip?"スキップ":"分岐のためスキップ不可",owner.Script.CanSkip,s=>s.RequestSkip());
             if(owner.WaitingForChoice){if(choiceNode!=owner.Index){foreach(var b in choices)Destroy(b.gameObject);choices.Clear();choiceNode=owner.Index;for(int n=0;n<owner.Current.Choices.Count;n++)choices.Add(Make("DialogueChoice"+n,"",new Vector2((n-(owner.Current.Choices.Count-1)*.5f)*370,-200),new Vector2(350,80)));}for(int n=0;n<choices.Count;n++){int index=n;Action(choices[n],owner.Current.Choices[n].Label,true,s=>s.Choose(index));}}
-            string text=ReadableDialogueText();if(body.text!=text){body.text=text;body.rectTransform.sizeDelta=new Vector2(1480,Mathf.Max(420,body.preferredHeight+20));}
+            string text=owner.VisibleText;if(body.text!=text){body.text=text;body.rectTransform.sizeDelta=new Vector2(1480,Mathf.Max(420,body.preferredHeight+20));}
             // 新しい発言と別会話だけ先頭へ戻し、同じ発言の再描画・ポーズ復帰は読んでいた位置を保つ。
             if(renderedNode!=owner.Index){scroll.StopMovement();scroll.verticalNormalizedPosition=1;renderedNode=owner.Index;}
             string key=owner.Index+":"+owner.WaitingForChoice;if(menu==null)menu=new Olca.Unity.MenuPadScope(()=>CanAct&&Olca.Unity.MenuPadScope.IsTopmost(transform));if(navigationKey!=key){string preferred=restoredFocus??(owner.WaitingForChoice?"DialogueChoice0":"DialogueNext");restoredFocus=null;navigationKey=key;menu.Bind(transform,preferred,CancelMenu,scroll,directionScroll:false);}
@@ -1871,12 +1844,12 @@ namespace Olca.Presentation.Management
         public event System.Action<DialogResult> Finished;
         public static DialogueBacklogDialog Create(Transform host,Font font,IReadOnlyList<string> values,DialogueBacklogPosition? restore=null)
         {
-            var dialog=CreateShell<DialogueBacklogDialog>(host,font,"DialogueBacklog",null,false);dialog.entries=values?.ToArray()??System.Array.Empty<string>();dialog.page=Mathf.Clamp(restore?.Page??dialog.entries.Length-1,0,Mathf.Max(0,dialog.entries.Length-1));dialog.initialScroll=restore?.Scroll??1;dialog.manageMenu=false;
+            var natural=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font;var dialog=CreateShell<DialogueBacklogDialog>(host,natural,"DialogueBacklog",null,false);dialog.widgets=new ReturnDialogWidgets(dialog.body,natural,true);dialog.entries=values?.ToArray()??System.Array.Empty<string>();dialog.page=Mathf.Clamp(restore?.Page??dialog.entries.Length-1,0,Mathf.Max(0,dialog.entries.Length-1));dialog.initialScroll=restore?.Scroll??1;dialog.manageMenu=false;
             dialog.title=dialog.widgets.Text("DialogueTitle","",0,400,1400,100,32);dialog.title.supportRichText=false;
             var area=new GameObject("DialogueScroll",typeof(RectTransform),typeof(Image),typeof(RectMask2D),typeof(ScrollRect));area.transform.SetParent(dialog.body,false);var rect=(RectTransform)area.transform;rect.anchoredPosition=new Vector2(0,100);rect.sizeDelta=new Vector2(1500,440);area.GetComponent<Image>().color=new Color(.2f,.5f,.6f,.035f);
             dialog.text=dialog.widgets.Text("DialogueText","",0,0,1480,440,30);dialog.text.transform.SetParent(area.transform,false);dialog.text.supportRichText=false;dialog.text.alignment=TextAnchor.UpperLeft;dialog.text.verticalOverflow=VerticalWrapMode.Overflow;var tr=dialog.text.rectTransform;tr.anchorMin=tr.anchorMax=new Vector2(0,1);tr.pivot=new Vector2(0,1);tr.anchoredPosition=new Vector2(10,-10);
             dialog.inputScroll=area.GetComponent<ScrollRect>();dialog.inputScroll.viewport=rect;dialog.inputScroll.content=tr;dialog.inputScroll.horizontal=false;dialog.inputScroll.vertical=true;dialog.inputScroll.movementType=ScrollRect.MovementType.Clamped;dialog.inputScroll.scrollSensitivity=35;
-            dialog.previous=dialog.widgets.Button("DialogueNext","前の文章",-600,-360,350,75,26,false);dialog.next=dialog.widgets.Button("DialogueFast","次の文章",-200,-360,350,75,26,false);dialog.cancel=dialog.widgets.Button("DialogueHistory","会話に戻る",200,-360,350,75,26,false);dialog.previous.onClick.AddListener(()=>dialog.ChangePage(-1));dialog.next.onClick.AddListener(()=>dialog.ChangePage(1));dialog.CaptureFeedback();return dialog;
+            dialog.previous=dialog.widgets.Button("DialogueNext","前の文章",-600,-360,350,75,26,false);dialog.next=dialog.widgets.Button("DialogueFast","次の文章",-200,-360,350,75,26,false);dialog.cancel=dialog.widgets.Button("DialogueHistory","会話に戻る",200,-360,350,75,26,false);dialog.previous.onClick.AddListener(()=>dialog.ChangePage(-1));dialog.next.onClick.AddListener(()=>dialog.ChangePage(1));foreach(var label in dialog.GetComponentsInChildren<Text>(true))label.lineSpacing=1f;dialog.CaptureFeedback();return dialog;
         }
         private void ChangePage(int direction)
         {
@@ -1887,7 +1860,7 @@ namespace Olca.Presentation.Management
         protected override void RefreshContents()
         {
             if(text==null)return;float position=renderedPage==page?inputScroll.verticalNormalizedPosition:initialScroll;
-            title.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana("バックログ "+(entries.Length==0?0:page+1)+" / "+entries.Length);text.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(entries.Length==0?"表示済みの文章はありません。":entries[page]);
+            title.text="バックログ "+(entries.Length==0?0:page+1)+" / "+entries.Length;text.text=entries.Length==0?"表示済みの文章はありません。":entries[page];
             text.rectTransform.sizeDelta=new Vector2(1480,Mathf.Max(420,text.preferredHeight+20));inputScroll.verticalNormalizedPosition=Mathf.Clamp01(position);renderedPage=page;previous.interactable=page>0;next.interactable=page+1<entries.Length;
         }
         protected override void LateUpdate(){base.LateUpdate();if(this!=null&&IsOpen)readingMenu?.Tick();}

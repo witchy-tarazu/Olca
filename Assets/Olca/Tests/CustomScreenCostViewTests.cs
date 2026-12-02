@@ -1366,7 +1366,7 @@ namespace Olca.Tests
             finally{Object.DestroyImmediate(root);}
         }
         [TestCase(1920f,1080f)][TestCase(1662.77f,1247.08f)][TestCase(2199.64f,942.70f)]
-        public void 会話のポーズと既存操作は画面内に収まり基準画面の位置とフォントを保持する(float width,float height)
+        public void 会話のポーズと既存操作は画面内に収まり基準画面の位置と日本語フォントを保持する(float width,float height)
         {
             var root=new GameObject("DialogueViewport",typeof(RectTransform));var viewport=(RectTransform)root.transform;viewport.sizeDelta=new Vector2(width,height);
             try
@@ -1374,7 +1374,7 @@ namespace Olca.Tests
                 var host=new GameObject("Dialogue",typeof(RectTransform));host.transform.SetParent(root.transform,false);var view=host.AddComponent<DialogueView>();var font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");int pauses=0;view.Initialize(font,()=>pauses++);
                 view.Bind(new DialogueSession(new DialogueScript("layout",new[]{new DialogueLine("テスト")}),DialogueTextSpeed.Instant));Canvas.ForceUpdateCanvases();
                 foreach(var button in host.GetComponentsInChildren<Button>())RequireInside(viewport,(RectTransform)button.transform);
-                var pause=host.GetComponentsInChildren<Button>().Single(b=>b.name=="DialoguePause");pause.onClick.Invoke();Assert.AreEqual(1,pauses);Assert.AreSame(font,pause.GetComponentInChildren<Text>().font);
+                var pause=host.GetComponentsInChildren<Button>().Single(b=>b.name=="DialoguePause");pause.onClick.Invoke();Assert.AreEqual(1,pauses);var natural=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold");Assert.NotNull(natural);Assert.AreSame(natural,pause.GetComponentInChildren<Text>().font);
                 if(width==1920){var point=viewport.InverseTransformPoint(pause.transform.position);Assert.AreEqual(790,point.x,.1);Assert.AreEqual(455,point.y,.1);}
             }
             finally{Object.DestroyImmediate(root);}
