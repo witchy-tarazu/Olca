@@ -4110,6 +4110,14 @@ namespace Olca.Tests.Integration
         }
 
         [Test]
+        public void 外界504の起動中はダンジョンの操作HUDを隠し通常復帰で戻す()
+        {
+            var c=StartCombatDefaults(18,180);Call(c,"RefreshBasicAttackHud");var hud=(Olca.Presentation.Dungeon.BasicAttackHud)Get(c,"basicAttackHud");Assert.NotNull(hud);Assert.IsTrue(hud.gameObject.activeSelf);
+            Set(c,"outsideExplorationOpening",true);Call(c,"RefreshBasicAttackHud");Assert.IsFalse(hud.gameObject.activeSelf);
+            Set(c,"outsideExplorationOpening",false);Call(c,"RefreshBasicAttackHud");Assert.IsTrue(hud.gameObject.activeSelf);
+        }
+
+        [Test]
         public void 固有攻撃HUDは実タメ完了とUserPause後ゼロ再開を区別し補助案内に主操作を重複しない()
         {
             var c=StartCombatDefaults(18,180);ToBattle(c);var battle=Model(c).CurrentBattle;

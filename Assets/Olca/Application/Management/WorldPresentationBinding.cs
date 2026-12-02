@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -14,7 +15,7 @@ namespace Olca.Application.Management
         private readonly object owner;
         private readonly ViewManager layer;
         private GameObject root;
-        private bool disposed;
+        private bool disposed;private readonly List<object> outsideTokens=new List<object>();private Camera outsideCamera;private Vector3 outsidePosition;private Quaternion outsideRotation;private float outsideSize;private bool outsideRootActive;
         public GameFieldView Field{get;private set;}
         public ScrollingBackgroundView[] Backgrounds{get;private set;}=Array.Empty<ScrollingBackgroundView>();
         public WorldPresentationBinding(object owner,ResourceManager resources,ViewManager views,Transform parent)
@@ -43,10 +44,25 @@ namespace Olca.Application.Management
             if(disposed)throw new ObjectDisposedException(nameof(WorldPresentationBinding));
             Field.ConfigurePresentationCamera(camera);foreach(var background in Backgrounds)background.ConfigurePresentationCamera(camera);
         }
-        public void Activate(){if(disposed)throw new ObjectDisposedException(nameof(WorldPresentationBinding));root.SetActive(true);}
+        /// <summary>外界の間はダンジョンの描画とLateUpdateによるcamera書込みを丸ごと止める。</summary>
+        public IDisposable SuspendForOutside()
+        {
+            if(disposed||Field?.PresentationCamera==null)throw new InvalidOperationException("外界へのworld貸出状態が不正です");
+            var camera=Field.PresentationCamera;
+            if(outsideTokens.Count==0){outsideCamera=camera;outsidePosition=camera.transform.position;outsideRotation=camera.transform.rotation;outsideSize=camera.orthographicSize;outsideRootActive=root.activeSelf;}
+            else if(outsideCamera!=camera)throw new InvalidOperationException("貸出中にゲームカメラを交換できません");
+            var token=new object();var position=camera.transform.position;var rotation=camera.transform.rotation;float size=camera.orthographicSize;outsideTokens.Add(token);root.SetActive(false);
+            // ViewManagerは新画面を先に開始する。旧leaseの遅い返却では新worldを戻さない。
+            return new OutsideLease(()=>{if(disposed)return;int index=outsideTokens.IndexOf(token);if(index<0)return;bool top=index==outsideTokens.Count-1;outsideTokens.RemoveAt(index);
+                if(outsideTokens.Count==0){if(outsideCamera!=null){outsideCamera.transform.SetPositionAndRotation(outsidePosition,outsideRotation);outsideCamera.orthographicSize=outsideSize;}outsideCamera=null;if(root!=null)root.SetActive(outsideRootActive);}
+                else if(top&&camera!=null){camera.transform.SetPositionAndRotation(position,rotation);camera.orthographicSize=size;}
+            });
+        }
+        private sealed class OutsideLease:IDisposable{private Action release;public OutsideLease(Action release){this.release=release;}public void Dispose(){var action=release;release=null;action?.Invoke();}}
+        public void Activate(){if(disposed)throw new ObjectDisposedException(nameof(WorldPresentationBinding));if(outsideTokens.Count>0)outsideRootActive=true;else root.SetActive(true);}
         public void Dispose()
         {
-            if(disposed)return;
+            if(disposed)return;disposed=true;outsideTokens.Clear();outsideCamera=null;
             if(root!=null)root.SetActive(false);
             // managed参照解除はScene終了で先に破棄されたwrapperにも適用する。
             if(!ReferenceEquals(Field,null))Field.ReleasePresentation();

@@ -49,6 +49,52 @@ namespace Olca.Presentation.Exploration
         private bool forestPreview,ruinsPreview;private Button forestSwitch,ruinsSwitch;private readonly Image[] forestLayers=new Image[3],ruinsLayers=new Image[3];
         private Sprite idleSprite,riseSprite,apexSprite,fallSprite;private AnimationClip moveClip,idleClip;private SpriteRenderer motionSample;
         private readonly System.Collections.Generic.List<(Image image,Text label)> landingViews=new System.Collections.Generic.List<(Image,Text)>();
+        private OutsideWorldProjection504 worldProjection;
+        private Material outsideWorldMaterial;private float outsideWorldOrtho;
+        private float worldCenter504,worldVertical504;
+        internal OutsideWorldProjection504 WorldProjection504=>worldProjection;
+        public void ConfigureWorldPresentation(Camera camera,Func<IDisposable> suspendDungeon)
+        {
+            if(worldProjection!=null)throw new InvalidOperationException("外界worldの束縛が重複しています");
+            worldProjection=new OutsideWorldProjection504(camera,outsideWorldMaterial,outsideWorldOrtho,suspendDungeon);
+            worldProjection.CreateBackdrop(GetComponent<Image>().color);GetComponent<Image>().color=Color.clear;
+            pixelsPerWorldUnit=OutsideWorldProjection504.GeometryUnitsPerWorldUnit;AdoptWorldShapes504();
+        }
+        private static bool IsWorldShape504(string name)
+        {
+            string[] prefixes={"OutsideOriginalBackground","OutsideForestLayer","OutsideRuinsLayer","OutsideEntryGround","OutsideEntryPlayer","OutsideTrialDungeonMarker","OutsideRecoveryMarker","OutsideLandingSurface-","OutsideMapDoorMarker","OutsideTrialFireKamui","OutsideDefensiveField","OutsideDashAfterimage","OutsideValidationWall-","OutsideTrialFloorGap-","OutsideTrialWater-","OutsideTrialTarget","OutsideSecondTrial","OutsideSlimeLandingMarker","OutsideGoblinLockedRange","OutsideGoblinDownSwing","OutsideTrialSword","OutsideSwordTrail","OutsideSwordSpriteTrail","OutsideAuthoredSwordLight","OutsideAuthoredHitSpark","TrialOutsideBombClip","OutsideShotWallContact461","TrialStraightShot","OutsideProvisional","OutsideHealingEffect","OutsideShieldActivation","OutsideShieldHitEffect"};
+            // 操作button、HUD、数値・名前の注釈はCanvasへ残す。
+            if(name=="OutsideTrialTargetName"||name.Contains("NamePlate")||name.EndsWith("Hp")||name.EndsWith("Gauge")||name.Contains("Caption"))return false;
+            foreach(var prefix in prefixes)if(name.StartsWith(prefix,StringComparison.Ordinal))return true;return false;
+        }
+        private void AdoptWorldShapes504()
+        {
+            if(worldProjection==null)return;var shapes=new List<Transform>();foreach(Transform child in transform)if(IsWorldShape504(child.name))shapes.Add(child);
+            foreach(var shape in shapes)worldProjection.Adopt(shape);
+            var existing=new List<Transform>();foreach(Transform child in worldProjection.Layout)existing.Add(child);foreach(var shape in existing)worldProjection.Adopt(shape);
+        }
+        // 独立区画の背後に親HUDを残さない。子自身にはCanvasGroupを付けない。
+        private readonly Dictionary<CanvasGroup,(float alpha,bool interactable,bool raycasts,bool owned)> parentHud504=new Dictionary<CanvasGroup,(float,bool,bool,bool)>();
+        private void SetParentHud504(bool hidden)
+        {
+            if(!hidden){foreach(var item in parentHud504){if(item.Key==null)continue;item.Key.alpha=item.Value.alpha;item.Key.interactable=item.Value.interactable;item.Key.blocksRaycasts=item.Value.raycasts;if(item.Value.owned){if(Application.isPlaying)Destroy(item.Key);else DestroyImmediate(item.Key);}}parentHud504.Clear();return;}
+            foreach(Transform child in transform)
+            {
+                if(branchView441!=null&&child==branchView441.transform)continue;
+                var group=child.GetComponent<CanvasGroup>();bool owned=group==null;if(owned)group=child.gameObject.AddComponent<CanvasGroup>();
+                if(!parentHud504.ContainsKey(group))parentHud504.Add(group,(group.alpha,group.interactable,group.blocksRaycasts,owned));
+                group.alpha=0;group.interactable=false;group.blocksRaycasts=false;
+            }
+        }
+        private float UiUnitsPerWorld504=>worldProjection==null?pixelsPerWorldUnit:((RectTransform)transform).rect.width/worldProjection.ViewportWidth;
+        private void ProjectWorldHud504()
+        {
+            if(worldProjection==null)return;var size=((RectTransform)transform).rect.size;float sx=size.x/(worldProjection.ViewportWidth*pixelsPerWorldUnit),sy=size.y/WorldViewHeight504;
+            foreach(Transform child in transform){var rect=child as RectTransform;if(rect==null||rect.anchorMin!=new Vector2(0,.21f)||rect.anchorMax!=rect.anchorMin)continue;var at=rect.anchoredPosition;rect.anchoredPosition=new Vector2(at.x*sx,at.y*sy);}
+        }
+        private float WorldViewHeight504=>worldProjection?.ViewportHeight*pixelsPerWorldUnit??((RectTransform)transform).rect.height;
+        private Transform WorldSpace504=>worldProjection?.Layout??transform;
+        private void RefreshWorld504(bool draw=false){if(worldProjection==null||!IsOpen)return;AdoptWorldShapes504();bool childLive=branchView441!=null&&branchView441.Live;SetParentHud504(childLive);worldProjection.SetChildVisible(childLive);if(draw)worldProjection.Sync(worldCenter504,worldVertical504);else worldProjection.SetFrame(worldCenter504,worldVertical504);}
         private Image player,terrain;private Text leftEnd,rightEnd,gaugeLabel;private RectTransform gaugeFill;private long lastGaugeUnits=-1,lastGaugeMaximum=-1;private float pixelsPerWorldUnit;
         public bool CanPlay=>IsOpen&&transientInputBlocked?.Invoke()!=true&&!covered&&Time.frameCount!=uncoveredFrame&&!context.DialogBlocksInput&&Olca.Unity.MenuPadScope.IsTopmost(transform);
         public bool IsOpen=>context?.IsCurrent==true&&presentation?.IsCurrent==true&&gameObject.activeInHierarchy;
@@ -61,6 +107,7 @@ namespace Olca.Presentation.Exploration
         private void Initialize(Font font,Olca.Unity.ResourceManager resources)
         {
             var rect=(RectTransform)transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;GetComponent<Image>().color=new Color(.02f,.05f,.08f,1);
+            outsideWorldMaterial=resources.GetShared<Material>("OlcaSystem/WorldDungeonBackground");outsideWorldOrtho=resources.GetShared<GameObject>("OlcaSystem/GameplayCamera").GetComponent<Camera>().orthographicSize;
             var source=resources.GetShared<GameObject>("OlcaSystem/WorldPresentation");
             Sprite Find(string name){foreach(var sr in source.GetComponentsInChildren<SpriteRenderer>(true))if(sr.name==name)return sr.sprite;throw new InvalidOperationException("外界入口の共有素材がありません: "+name);}
             Image Picture(string name,Sprite sprite,Vector2 min,Vector2 max){if(sprite==null)throw new InvalidOperationException("外界入口の画像がありません: "+name);var go=new GameObject(name,typeof(RectTransform),typeof(Image));go.transform.SetParent(transform,false);var image=go.GetComponent<Image>();image.sprite=sprite;image.raycastTarget=false;var r=image.rectTransform;r.anchorMin=min;r.anchorMax=max;r.offsetMin=r.offsetMax=Vector2.zero;return image;}
@@ -156,8 +203,8 @@ namespace Olca.Presentation.Exploration
         }
         private Rect BoundsInView(RectTransform value)
         {
-            var corners=new Vector3[4];value.GetWorldCorners(corners);var min=(Vector2)transform.InverseTransformPoint(corners[0]);var max=min;
-            foreach(var point in corners){var local=(Vector2)transform.InverseTransformPoint(point);min=Vector2.Min(min,local);max=Vector2.Max(max,local);}
+            var corners=new Vector3[4];value.GetWorldCorners(corners);var min=new Vector2(float.PositiveInfinity,float.PositiveInfinity);var max=new Vector2(float.NegativeInfinity,float.NegativeInfinity);
+            foreach(var point in corners){Vector2 local;if(worldProjection!=null&&value.IsChildOf(worldProjection.Layout)){var screen=worldProjection.Camera.WorldToScreenPoint(point);var canvas=GetComponentInParent<Canvas>();RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform,screen,canvas!=null&&canvas.renderMode!=RenderMode.ScreenSpaceOverlay?canvas.worldCamera:null,out local);}else local=transform.InverseTransformPoint(point);min=Vector2.Min(min,local);max=Vector2.Max(max,local);}
             return Rect.MinMaxRect(min.x,min.y,max.x,max.y);
         }
         // 操作領域は固定したまま、空中で重なる入口名だけをキャラの横へ避ける。
@@ -198,7 +245,7 @@ namespace Olca.Presentation.Exploration
         }
         public void Show(Olca.Presentation.Management.ManagedScreenContext owner,Olca.Core.Logic.Integration.OutsideExplorationSession.PresentationLease lease,Action onBack,Action onPause=null,Func<Olca.Core.Domain.Card,Sprite> icon=null,Func<string> selectionGuide=null,Func<string> movementGuide=null,Action onEntrance=null,Func<bool> canEnter=null,Func<string> interactionHint=null,Func<bool> trialRoute=null,Func<bool> inputBlocked=null,Action<Olca.Core.Logic.Integration.OutsideExplorationSession.PresentationLease,Olca.Core.Logic.Integration.OutsideExplorationCards,int,long> handPressed=null,Func<string> cardUseGuide=null)
         {
-            Hide();this.handPressed=handPressed;this.cardUseGuide=cardUseGuide;transientInputBlocked=inputBlocked;this.trialRoute=trialRoute;this.entered=onEntrance;this.canEnter=canEnter;this.interactionHint=interactionHint;this.selectionGuide=selectionGuide;this.movementGuide=movementGuide;cardIcon=icon;renderedCards=null;handHeading.text="";covered=false;uncoveredFrame=-1;context=owner;presentation=lease;returned=onBack;gameObject.SetActive(true);transform.SetAsLastSibling();
+            Hide();this.handPressed=handPressed;this.cardUseGuide=cardUseGuide;transientInputBlocked=inputBlocked;this.trialRoute=trialRoute;this.entered=onEntrance;this.canEnter=canEnter;this.interactionHint=interactionHint;this.selectionGuide=selectionGuide;this.movementGuide=movementGuide;cardIcon=icon;renderedCards=null;handHeading.text="";covered=false;uncoveredFrame=-1;context=owner;presentation=lease;returned=onBack;gameObject.SetActive(true);worldProjection?.Show();transform.SetAsLastSibling();
             var captured=owner;var capturedLease=lease;var capturedCards=lease.Cards;BindItemHudUse(owner,lease);
             BindHandSelection(owner,lease,capturedCards);
             entrance.onClick=new Button.ButtonClickedEvent();entrance.onClick.AddListener(()=>{if(this!=null&&ReferenceEquals(context,captured)&&captured.IsCurrent&&capturedLease.IsCurrent&&CanPlay&&Olca.Core.Logic.Integration.OutsideTrialRoute.CanInspect(capturedLease.Core)&&(this.canEnter?.Invoke()??false))entered?.Invoke();});
@@ -334,9 +381,9 @@ namespace Olca.Presentation.Exploration
             if(outsideHp!=null){var actor=presentation.Player;outsideHp.text=actor==null?"HP —":$"HP  {actor.CurrentHp} / {actor.MaxHp}";}
             var core=presentation.Core;double unit=Olca.Core.Logic.Integration.OutsideMovementDefinition.UnitsPerWorldUnit;
             float worldX=(float)(core.Position/unit),width=(float)(core.Definition.Width/unit);
-            float viewport=((RectTransform)transform).rect.width/pixelsPerWorldUnit;
+            float viewport=worldProjection?.ViewportWidth??((RectTransform)transform).rect.width/pixelsPerWorldUnit;
             float camera=presentation.Camera.ResolveHorizontalCenter(core.Position,core.Definition.Width,viewport);
-            float verticalOffset=ResolveVerticalViewOffset(core);
+            float verticalOffset=ResolveVerticalViewOffset(core);worldCenter504=camera;worldVertical504=verticalOffset;RefreshWorld504();
             var cards=presentation.Cards;bool editingLocation=presentation.IsDeckEditingLocation;cardUseText.gameObject.SetActive(!editingLocation);string restriction=CardRestrictionText(presentation.SelectedCardRestriction);string feedback=presentation.CardUseMessageFrame>=0&&core.Frame>=presentation.CardUseMessageFrame&&core.Frame-presentation.CardUseMessageFrame<90?presentation.CardUseMessage:null;cardUseText.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana((cardUseGuide?.Invoke()??"")+(presentation.TrialBarrierHp>0?" / バリア "+presentation.TrialBarrierHp+"（カリ）":"")+(restriction!=null?"\n"+restriction:feedback==null?"":"\n"+feedback));movementGuideText.text=movementGuide?.Invoke()??"";selectionGuideText.text=editingLocation?"モドる→タンサク デッキ":cards==null?"":selectionGuide?.Invoke()??"";
             if(!ReferenceEquals(renderedCards,cards)||renderedDeckLocation!=editingLocation||shownHandRevision!=(cards?.HandRevision??-1)||handHeading.text==""){
                 if(!ReferenceEquals(renderedCards,cards))BindHandSelection(context,presentation,cards);renderedDeckLocation=editingLocation;renderedCards=cards;shownHandRevision=cards?.HandRevision??-1;handHeading.text=editingLocation?"ヘンセイチテン（カリ）":cards==null?"テフダ  /  デッキ ミトウロク":"テフダ "+cards.Hand.Count+"  /  ヤマフダ "+cards.RemainingCount;
@@ -393,17 +440,17 @@ namespace Olca.Presentation.Exploration
             float tile=terrain.sprite.rect.width/(terrain.pixelsPerUnit*terrain.pixelsPerUnitMultiplier);
             float shift=tile>0?Mathf.Repeat((camera-viewport*.5f)*pixelsPerWorldUnit,tile):0;
             terrain.rectTransform.offsetMin=new Vector2(-shift,-verticalOffset*pixelsPerWorldUnit);terrain.rectTransform.offsetMax=new Vector2(tile-shift,-verticalOffset*pixelsPerWorldUnit);
-            terrain.enabled=((RectTransform)transform).rect.height*.21f>verticalOffset*pixelsPerWorldUnit;
-            RenderPair445();
+            terrain.enabled=WorldViewHeight504*.21f>verticalOffset*pixelsPerWorldUnit;
+            RenderPair445();ProjectWorldHud504();RefreshWorld504();
         }
         private void ClearFocus(){var selected=UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;if(this!=null&&selected!=null&&selected.transform.IsChildOf(transform))UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);}
         private void ClearHandActions(){foreach(var button in handButtons)if(button!=null)button.onClick=new Button.ButtonClickedEvent();}
         private void ClearHandIcons(){foreach(var image in handIcons)if(image!=null){image.sprite=null;image.enabled=false;}}
-        public void Hide(){ClearPair445();ClearBranch441();ClearForestPreview();if(player!=null)player.color=Color.white;if(outsideStatusIcons!=null)outsideStatusIcons.Clear();ClearOutsideDefensiveField();ClearOutsideKamui();ClearCombatFeedback();ClearTrialSword();ClearKickEffects();ClearMapDoor();ClearMiniMap();ClearKamuiShortcut();ClearRecovery();ClearSupply();ClearItemProviders();ClearTraversalDisplay();ClearHandActions();ClearFocus();menu?.Dispose();menu=null;presentation?.Dispose();presentation=null;context=null;returned=null;entered=null;canEnter=null;interactionHint=null;trialRoute=null;transientInputBlocked=null;cardIcon=null;selectionGuide=null;movementGuide=null;handPressed=null;cardUseGuide=null;renderedCards=null;ClearHandIcons();if(this!=null)gameObject.SetActive(false);}
-        private void LateUpdate(){if(context!=null&&!context.IsCurrent){Hide();return;}menu?.Tick();}
+        public void Hide(){SetParentHud504(false);worldProjection?.Hide();ClearPair445();ClearBranch441();ClearForestPreview();if(player!=null)player.color=Color.white;if(outsideStatusIcons!=null)outsideStatusIcons.Clear();ClearOutsideDefensiveField();ClearOutsideKamui();ClearCombatFeedback();ClearTrialSword();ClearKickEffects();ClearMapDoor();ClearMiniMap();ClearKamuiShortcut();ClearRecovery();ClearSupply();ClearItemProviders();ClearTraversalDisplay();ClearHandActions();ClearFocus();menu?.Dispose();menu=null;presentation?.Dispose();presentation=null;context=null;returned=null;entered=null;canEnter=null;interactionHint=null;trialRoute=null;transientInputBlocked=null;cardIcon=null;selectionGuide=null;movementGuide=null;handPressed=null;cardUseGuide=null;renderedCards=null;ClearHandIcons();if(this!=null)gameObject.SetActive(false);}
+        private void LateUpdate(){if(context!=null&&!context.IsCurrent){Hide();return;}menu?.Tick();RefreshWorld504(true);}
         private void ClearForestPreview(){foreach(var view in landingViews)if(view.image!=null){view.image.color=new Color(.8f,.95f,1,.9f);if(view.label!=null)view.label.text="ケンショウ アシバ";var edge=view.image.transform.Find("RuinsPlatformEdges");if(edge!=null)edge.gameObject.SetActive(false);}forestPreview=ruinsPreview=false;foreach(var layer in ruinsLayers)if(layer!=null)layer.gameObject.SetActive(false);if(ruinsSwitch!=null)ruinsSwitch.gameObject.SetActive(false);foreach(var layer in forestLayers)if(layer!=null)layer.gameObject.SetActive(false);if(forestSwitch!=null)forestSwitch.gameObject.SetActive(false);}
-        private void OnDisable(){ClearPair445();ClearBranch441();ClearForestPreview();Olca.Unity.BattleVisualClock.SetPaused(this,false);if(player!=null)player.color=Color.white;ClearOutsideDefensiveField();ClearOutsideKamui();ClearCombatFeedback();ClearTrialSword();ClearKickEffects();ClearMapDoor();ClearMiniMap();ClearKamuiShortcut();ClearRecovery();ClearSupply();ClearItemProviders();ClearTraversalDisplay();ClearHandActions();ClearFocus();context?.NotifyHidden();menu?.Dispose();menu=null;presentation?.Dispose();presentation=null;context=null;returned=null;entered=null;canEnter=null;interactionHint=null;trialRoute=null;transientInputBlocked=null;cardIcon=null;selectionGuide=null;movementGuide=null;handPressed=null;cardUseGuide=null;renderedCards=null;ClearHandIcons();}
-        private void OnDestroy(){OnDisable();ReleaseTraversalReferences();foreach(var layer in System.Linq.Enumerable.Concat(forestLayers,ruinsLayers))if(layer!=null&&layer.sprite!=null){var sprite=layer.sprite;var texture=sprite.texture;if(UnityEngine.Application.isPlaying){Destroy(sprite);Destroy(texture);}else{DestroyImmediate(sprite);DestroyImmediate(texture);}}back=null;pause=null;kamuiShortcut=null;}
+        private void OnDisable(){SetParentHud504(false);worldProjection?.Hide();ClearPair445();ClearBranch441();ClearForestPreview();Olca.Unity.BattleVisualClock.SetPaused(this,false);if(player!=null)player.color=Color.white;ClearOutsideDefensiveField();ClearOutsideKamui();ClearCombatFeedback();ClearTrialSword();ClearKickEffects();ClearMapDoor();ClearMiniMap();ClearKamuiShortcut();ClearRecovery();ClearSupply();ClearItemProviders();ClearTraversalDisplay();ClearHandActions();ClearFocus();context?.NotifyHidden();menu?.Dispose();menu=null;presentation?.Dispose();presentation=null;context=null;returned=null;entered=null;canEnter=null;interactionHint=null;trialRoute=null;transientInputBlocked=null;cardIcon=null;selectionGuide=null;movementGuide=null;handPressed=null;cardUseGuide=null;renderedCards=null;ClearHandIcons();}
+        private void OnDestroy(){OnDisable();ReleaseTraversalReferences();foreach(var layer in System.Linq.Enumerable.Concat(forestLayers,ruinsLayers))if(layer!=null&&layer.sprite!=null){var sprite=layer.sprite;var texture=sprite.texture;if(UnityEngine.Application.isPlaying){Destroy(sprite);Destroy(texture);}else{DestroyImmediate(sprite);DestroyImmediate(texture);}}worldProjection?.Dispose();worldProjection=null;back=null;pause=null;kamuiShortcut=null;}
         // 自作の暖色の遠景。薄い柱に実足場と同じ縁を付けず、接触面のような強い上端も作らない。
         internal static Sprite CreateRuinsLayer(int layer)
         {
@@ -503,5 +550,128 @@ namespace Olca.Presentation.Management
         public void SetBusy(bool value,string error){busy=value;statusError=error;start.interactable=!busy&&canContinue;newGame.interactable=!busy&&canCreate;RefreshPresentation();}
         public void Hide(){newGameDialog?.Abort();var ended=hidden;hidden=null;ended?.Invoke();menu?.Dispose();menu=null;context=null;if(start!=null)start.onClick=new Button.ButtonClickedEvent();if(newGame!=null)newGame.onClick=new Button.ButtonClickedEvent();if(this!=null)gameObject.SetActive(false);}
         private void LateUpdate(){newGameDialog?.RefreshLifetime();menu?.Tick();RefreshPresentation();}private void OnDisable(){newGameDialog?.Abort();var ended=hidden;hidden=null;ended?.Invoke();menu?.Dispose();menu=null;context?.NotifyHidden();context=null;}private void OnDestroy(){OnDisable();completed=null;}
+    }
+}
+
+namespace Olca.Presentation.Exploration
+{
+    /// <summary>外界の形状をカメラが描くメッシュへ渡す。UIの倍率・時計・論理状態は所有しない。</summary>
+    public sealed class OutsideWorldProjection504 : IDisposable
+    {
+        public const float GeometryUnitsPerWorldUnit=108f;
+        private readonly Camera camera;
+        private readonly Material material;
+        private readonly RectTransform layout;
+        private readonly Func<IDisposable> suspendDungeon;
+        private sealed class Drawing
+        {
+            public MeshRenderer Renderer;public Mesh Mesh;public bool Dirty=true;
+            public void MarkDirty(){Dirty=true;}
+        }
+        private readonly Dictionary<Graphic,Drawing> drawings=new Dictionary<Graphic,Drawing>();
+        private readonly MaterialPropertyBlock properties=new MaterialPropertyBlock();private readonly List<Graphic> stale=new List<Graphic>();
+        private IDisposable dungeonLease;
+        private bool showing,childVisible,disposed;
+        private float center,vertical,orthographicSize;
+        // 108は既存形状の著作座標。画面倍率はこの値ではなく実カメラの投影だけで決まる。
+        public RectTransform Layout=>layout;
+        public Camera Camera=>camera;
+        public Material Material=>material;
+        public float ViewportWidth=>2f*orthographicSize*Mathf.Max(.01f,camera.aspect);
+        public float ViewportHeight=>2f*orthographicSize;
+        public bool IsVisible=>showing&&!childVisible&&!disposed;
+        public OutsideWorldProjection504(Camera camera,Material material,float orthographicSize,Func<IDisposable> suspendDungeon=null)
+        {
+            this.camera=camera!=null?camera:throw new ArgumentNullException(nameof(camera));
+            if(!camera.orthographic||orthographicSize<=0)throw new ArgumentException("外界には既存の正投影カメラと既存の外界投影寸法が必要です");
+            if(material==null)throw new ArgumentNullException(nameof(material));
+            var shader=Shader.Find("Sprites/Default");if(shader==null)throw new InvalidOperationException("外界の既存world非照明shaderがありません");
+            this.material=new Material(material){name="OutsideWorldUnlit",shader=shader};
+            this.orthographicSize=orthographicSize;this.suspendDungeon=suspendDungeon;
+            var go=new GameObject("OutsideWorldGeometry",typeof(RectTransform));layout=(RectTransform)go.transform;
+            layout.pivot=Vector2.zero;layout.localScale=Vector3.one/GeometryUnitsPerWorldUnit;go.SetActive(false);
+        }
+        public void CreateBackdrop(Color color){var go=new GameObject("OutsideWorldBackgroundColor",typeof(RectTransform),typeof(Image));go.transform.SetParent(layout,false);var image=go.GetComponent<Image>();image.color=color;image.raycastTarget=false;image.rectTransform.anchorMin=Vector2.zero;image.rectTransform.anchorMax=Vector2.one;image.rectTransform.offsetMin=image.rectTransform.offsetMax=Vector2.zero;Adopt(go.transform);}
+        public void Show(){if(disposed)throw new ObjectDisposedException(nameof(OutsideWorldProjection504));if(showing)return;dungeonLease=suspendDungeon?.Invoke();showing=true;childVisible=false;layout.gameObject.SetActive(true);}
+        public void Hide(){if(!showing)return;showing=false;childVisible=false;layout.gameObject.SetActive(false);var lease=dungeonLease;dungeonLease=null;lease?.Dispose();}
+        public void SetChildVisible(bool value){if(childVisible==value)return;childVisible=value;layout.gameObject.SetActive(IsVisible);if(IsVisible)Sync(center,vertical);}
+        public void Adopt(Transform shape)
+        {
+            if(shape==null||shape==layout)return;
+            // worldPositionStays=falseで既存のanchor/pivot/形状寸法をそのまま使う。
+            if(!shape.IsChildOf(layout))shape.SetParent(layout,false);
+            foreach(var graphic in shape.GetComponentsInChildren<Graphic>(true)){
+                if(drawings.ContainsKey(graphic))continue;
+                if(graphic.canvas!=null)throw new InvalidOperationException("ワールド形状をCanvasに残すことはできません");
+                var go=new GameObject(graphic.name+"WorldMesh",typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(graphic.transform,false);
+                var renderer=go.GetComponent<MeshRenderer>();renderer.sharedMaterial=material;renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;renderer.lightProbeUsage=UnityEngine.Rendering.LightProbeUsage.Off;renderer.reflectionProbeUsage=UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                renderer.sortingLayerID=0;var drawing=new Drawing{Renderer=renderer,Mesh=new Mesh{name=graphic.name+"WorldGeometry"}};drawing.Mesh.MarkDynamic();go.GetComponent<MeshFilter>().sharedMesh=drawing.Mesh;drawings.Add(graphic,drawing);graphic.RegisterDirtyVerticesCallback(drawing.MarkDirty);
+                if(graphic.GetComponentInParent<RectMask2D>(true)!=null&&graphic.GetComponent<OutsideWorldRectClip504>()==null)graphic.gameObject.AddComponent<OutsideWorldRectClip504>();
+            }
+        }
+        private static int Order(Transform shape,Transform layout)
+        {
+            var root=shape;while(root.parent!=null&&root.parent!=layout)root=root.parent;
+            string name=root.name;int group=name.Contains("Background")||name.Contains("Backdrop")||name.StartsWith("WaterwayFar",StringComparison.Ordinal)||name.Contains("ForestLayer")||name.Contains("RuinsLayer")?-30000:
+                name.Contains("Ground")||name.Contains("Floor")?-24000:
+                name.Contains("Wall")&&!name.Contains("Contact")||name=="OutsideTrialDungeonMarker"||name=="OutsideRecoveryMarker"||name=="OutsideMapDoorMarker"||name.Contains("LandingSurface")||name.Contains("Platform")||name.Contains("Masonry")?-23000:
+                name.Contains("Water")||name.Contains("Gap")?-22000:
+                name.Contains("Afterimage")?-1000:
+                name.Contains("Warning")||name.Contains("LockedRange")||name.Contains("LandingMarker")?-500:
+                name.Contains("Target")||name.Contains("Player")||name.Contains("Guard")?0:1000;
+            int depth=0;var at=shape;while(at!=null&&at!=layout){depth+=at.GetSiblingIndex();at=at.parent;}
+            return group+Mathf.Min(800,depth);
+        }
+        public void SetFrame(float horizontalCenter,float verticalOffset)
+        {
+            center=horizontalCenter;vertical=verticalOffset;if(!IsVisible)return;
+            float width=ViewportWidth,height=ViewportHeight;
+            camera.orthographicSize=height*.5f;var at=camera.transform.position;at.x=center;at.y=vertical+height*.29f;camera.transform.position=at;
+            layout.sizeDelta=new Vector2(width,height)*GeometryUnitsPerWorldUnit;
+            layout.position=new Vector3(center-width*.5f,vertical-height*.21f,0);
+            // AspectRatioFitterはCanvasでなく実カメラの矩形を参照する。
+            foreach(var fit in layout.GetComponentsInChildren<AspectRatioFitter>(true))if(fit.enabled&&fit.gameObject.activeInHierarchy){var r=(RectTransform)fit.transform;float aspect=fit.aspectRatio;var size=layout.rect.size;float h=Mathf.Max(size.y,size.x/aspect);r.anchorMin=r.anchorMax=Vector2.one*.5f;r.sizeDelta=new Vector2(h*aspect,h);r.anchoredPosition=Vector2.zero;}
+        }
+        public void Sync(float horizontalCenter,float verticalOffset)
+        {
+            SetFrame(horizontalCenter,verticalOffset);if(!IsVisible)return;stale.Clear();
+            foreach(var pair in drawings){
+                var graphic=pair.Key;var drawing=pair.Value;var renderer=drawing.Renderer;if(graphic==null||renderer==null){stale.Add(graphic);continue;}
+                bool visible=graphic.enabled&&graphic.gameObject.activeInHierarchy;renderer.enabled=visible;if(!visible)continue;
+                // CanvasRendererはCanvas外で形状の生成器としてのみ使う。描画はMeshRendererだけ。
+                if(graphic.GetComponent<OutsideWorldRectClip504>()!=null)drawing.Dirty=true;
+                if(drawing.Dirty){
+                    graphic.canvasRenderer.cull=false;graphic.SetVerticesDirty();graphic.Rebuild(CanvasUpdate.PreRender);var source=graphic.canvasRenderer.GetMesh();
+                    if(source==null){renderer.enabled=false;continue;}
+                    // CanvasRenderer.Clearは取得した内部meshを破棄するため、world側で形状を所有する。
+                    using(var vertices=new VertexHelper(source))vertices.FillMesh(drawing.Mesh);drawing.Dirty=false;
+                }
+                properties.Clear();properties.SetTexture("_MainTex",graphic.mainTexture??Texture2D.whiteTexture);renderer.SetPropertyBlock(properties);renderer.sortingOrder=Order(graphic.transform,layout);
+            }
+            foreach(var graphic in stale){ReleaseDrawing(graphic,drawings[graphic]);drawings.Remove(graphic);}
+        }
+        private static void ReleaseDrawing(Graphic graphic,Drawing drawing){if(graphic!=null)graphic.UnregisterDirtyVerticesCallback(drawing.MarkDirty);if(drawing.Mesh!=null){if(UnityEngine.Application.isPlaying)UnityEngine.Object.Destroy(drawing.Mesh);else UnityEngine.Object.DestroyImmediate(drawing.Mesh);}}
+        public void Dispose(){if(disposed)return;Hide();disposed=true;foreach(var pair in drawings)ReleaseDrawing(pair.Key,pair.Value);drawings.Clear();if(material!=null){if(UnityEngine.Application.isPlaying)UnityEngine.Object.Destroy(material);else UnityEngine.Object.DestroyImmediate(material);}if(layout!=null){if(UnityEngine.Application.isPlaying)UnityEngine.Object.Destroy(layout.gameObject);else UnityEngine.Object.DestroyImmediate(layout.gameObject);}}
+    }
+    /// <summary>Canvasの矩形マスクと同じ境界でワールドの三角形を切る。判定には使用しない。</summary>
+    public sealed class OutsideWorldRectClip504 : BaseMeshEffect
+    {
+        private readonly List<UIVertex> source=new List<UIVertex>(),output=new List<UIVertex>(),polygon=new List<UIVertex>(),next=new List<UIVertex>();
+        public override void ModifyMesh(VertexHelper mesh)
+        {
+            if(!IsActive())return;source.Clear();mesh.GetUIVertexStream(source);
+            foreach(var mask in GetComponentsInParent<RectMask2D>(true)){
+                if(!mask.enabled||!mask.gameObject.activeInHierarchy)continue;
+                var transformToMask=mask.rectTransform.worldToLocalMatrix*transform.localToWorldMatrix;var rect=mask.rectTransform.rect;output.Clear();
+                float Distance(UIVertex v,int edge){var p=transformToMask.MultiplyPoint3x4(v.position);return edge==0?p.x-rect.xMin:edge==1?rect.xMax-p.x:edge==2?p.y-rect.yMin:rect.yMax-p.y;}
+                for(int n=0;n+2<source.Count;n+=3){polygon.Clear();polygon.Add(source[n]);polygon.Add(source[n+1]);polygon.Add(source[n+2]);
+                    for(int edge=0;edge<4&&polygon.Count>0;edge++){next.Clear();var previous=polygon[polygon.Count-1];float prior=Distance(previous,edge);foreach(var current in polygon){float d=Distance(current,edge);if((prior>=0)!=(d>=0))next.Add(Interpolate(previous,current,Mathf.Clamp01(prior/(prior-d))));if(d>=0)next.Add(current);previous=current;prior=d;}polygon.Clear();polygon.AddRange(next);}
+                    for(int k=1;k+1<polygon.Count;k++){output.Add(polygon[0]);output.Add(polygon[k]);output.Add(polygon[k+1]);}
+                }
+                source.Clear();source.AddRange(output);
+            }
+            mesh.Clear();mesh.AddUIVertexTriangleStream(source);
+        }
+        private static UIVertex Interpolate(UIVertex a,UIVertex b,float t){a.position=Vector3.LerpUnclamped(a.position,b.position,t);a.normal=Vector3.LerpUnclamped(a.normal,b.normal,t);a.tangent=Vector4.LerpUnclamped(a.tangent,b.tangent,t);a.color=Color.LerpUnclamped(a.color,b.color,t);a.uv0=Vector4.LerpUnclamped(a.uv0,b.uv0,t);a.uv1=Vector4.LerpUnclamped(a.uv1,b.uv1,t);a.uv2=Vector4.LerpUnclamped(a.uv2,b.uv2,t);a.uv3=Vector4.LerpUnclamped(a.uv3,b.uv3,t);return a;}
     }
 }

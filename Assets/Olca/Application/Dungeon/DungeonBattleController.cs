@@ -199,7 +199,7 @@ namespace Olca.Application.Dungeon
         }
         private void RefreshBasicAttackHud()
         {
-            bool visible = manager?.Dungeon.ActiveVisit==null && (manager?.CurrentPhase == GamePhase.Battle || manager?.CurrentPhase == GamePhase.Dungeon) && !clearReturnVisible && !collectionOpen &&
+            bool visible = !OutsideRouteBusy && manager?.Dungeon.ActiveVisit==null && (manager?.CurrentPhase == GamePhase.Battle || manager?.CurrentPhase == GamePhase.Dungeon) && !clearReturnVisible && !collectionOpen &&
                 (keyboardSettingsView == null || !keyboardSettingsView.gameObject.activeSelf) && (gamepadSettingsView==null||!gamepadSettingsView.gameObject.activeSelf);
             if(!visible){gameFieldView?.SetBasicChargePresentation(null,false,0,0);if(basicAttackHud!=null)basicAttackHud.gameObject.SetActive(false);return;}
             // 復帰案内より後に初回HUDを生成して、案内の入力面を覆わない。
@@ -285,6 +285,12 @@ namespace Olca.Application.Dungeon
         private Olca.Application.Management.BattlePresentationBinding managedBattlePresentation;
         private Olca.Application.Management.WorldPresentationBinding managedWorldPresentation;
         private Olca.Application.Management.CardRewardPresentationBinding managedCardRewardPresentation;
+        private GameObject CreateOutsideWorldView504(Olca.Application.Management.GameSystem services,Font font)
+        {
+            var panel=Olca.Presentation.Exploration.OutsideExplorationView.Create(services.UI.ViewParent,font,services.Resources);
+            try{if(gameFieldView?.PresentationCamera==null||managedWorldPresentation==null)throw new System.InvalidOperationException("外界に貸し出す既存world/cameraがありません");panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureWorldPresentation(gameFieldView.PresentationCamera,managedWorldPresentation.SuspendForOutside);return panel;}
+            catch{if(UnityEngine.Application.isPlaying)Destroy(panel);else DestroyImmediate(panel);throw;}
+        }
         public void PrepareWorldPresentation(Olca.Application.Management.GameSystem services)
         {
             if(gameFieldView!=null)return;
@@ -584,7 +590,7 @@ namespace Olca.Application.Dungeon
                 pairRuntime445=new Olca.Application.Management.OutsideExplorationRuntime(pairSession445);pairPaused445=false;
                 var services=gameSystem;var font=panelFactory.GameplayFont;
                 openingBinding=pairBinding445=new Olca.Application.Management.OutsideExplorationPresentationBinding(services.Views,pairSession445,
-                    factory??(ct=>{ct.ThrowIfCancellationRequested();return System.Threading.Tasks.Task.FromResult(Olca.Presentation.Exploration.OutsideExplorationView.Create(services.UI.ViewParent,font,services.Resources));}),
+                    factory??(ct=>{ct.ThrowIfCancellationRequested();return System.Threading.Tasks.Task.FromResult(CreateOutsideWorldView504(services,font));}),
                     ()=>Current(),()=>{if(Current())ReturnPair445Async().Forget();},pairRuntime445,inputProvider,
                     icon:card=>customScreenView!=null?customScreenView.GetCardIconForCard(card):null,screenKey:forest?Olca.Core.Logic.Integration.OutsideExplorationSession.ForestDefinition460:flying?Olca.Core.Logic.Integration.OutsideExplorationSession.FlyingDefinition454:Olca.Core.Logic.Integration.OutsideExplorationSession.PairDefinition445);
                 var result=await openingBinding.OpenAsync();
@@ -761,7 +767,7 @@ namespace Olca.Application.Dungeon
                     if(services.OutsideExploration.TryInitializePlayer(()=>CreateCoreFactory().CreatePlayer(ReturnSettings(),clearReturnSession.Snapshot.Level,battleStaggerFrames,playerPoiseRecoveryFrames)))services.OutsideExploration.RecoverOutside(clearReturnSession.Snapshot.OutsideRecoveryPointId);
                     if(outsideLandingRoute&&services.OutsideExploration.Core.Frame==0&&!services.OutsideExploration.IsPresented)services.OutsideExploration.TryConfigureTraversal(Olca.Core.Logic.Integration.OutsideTrialRoute.ResolveTraversal(clearReturnSession.Snapshot.OutsideRuntimeSave));
                     outsideExploration=new Olca.Application.Management.OutsideExplorationPresentationBinding(services.Views,services.OutsideExploration,
-                        ct=>{ct.ThrowIfCancellationRequested();var panel=Olca.Presentation.Exploration.OutsideExplorationView.Create(services.UI.ViewParent,font,services.Resources);panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureItemInventory(()=>clearReturnSession.OutsideInventorySnapshot,()=>clearReturnSession.InventoryRevision,outsideItemDefinitions);return System.Threading.Tasks.Task.FromResult(panel);},
+                        ct=>{ct.ThrowIfCancellationRequested();var panel=CreateOutsideWorldView504(services,font);panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureItemInventory(()=>clearReturnSession.OutsideInventorySnapshot,()=>clearReturnSession.InventoryRevision,outsideItemDefinitions);return System.Threading.Tasks.Task.FromResult(panel);},
                         ()=>CustomizationUiLive&&OutsideHubEligible&&clearReturnVisible,
                         ()=>{if(!CustomizationUiLive||!OutsideHubEligible)return;outsideClosedFrame=Time.frameCount;ResetOutsideRouteInput();outsideDungeonSelection=outsideEntranceRequest;ShowDungeonSelection();if(outsideDungeonSelection){clearReturnView.FocusMenuControl("ConfirmDungeonSelection");clearReturnView.FocusMenuControl("DungeonChoice_"+selectedDungeon);}else clearReturnView.FocusMenuControl("OutsideExplorationEntry");},services.OutsideRuntime,inputProvider,RequestOutsidePause,card=>customScreenView!=null?customScreenView.GetCardIconForCard(card):null,EnterOutsideDungeon,()=>OutsideEntranceReady,()=>outsideLandingRoute&&services.OutsideExploration.Core.TrialMapId==null,()=>outsideMapTravelBusy||inputProvider?.HasPendingOutsidePcOpen==true||outsideRecoveryPending||outsideRecoveryAppliedFrame==Time.frameCount,()=>CanRestoreOutsideRecovery,UseOutsideItemShortcut);
                 }
@@ -2712,6 +2718,8 @@ namespace Olca.Application.Dungeon
         {
             gamepadVibration?.Tick();
             if (manager == null) return;
+            // 外界は早期returnするため、前フレームのダンジョン操作面を残さない。
+            if(OutsideRouteBusy&&basicAttackHud!=null)basicAttackHud.gameObject.SetActive(false);
             if(pairSession445!=null||pairOpening445){
                 logicalLoop.Observe(false);gameplayChrome?.SetCovered(true);
                 if(inputProvider.ConsumeGamepadPause())pairPaused445=!pairPaused445;
