@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Cysharp.Threading.Tasks;
 using Olca.Core.Interfaces;
@@ -334,17 +336,68 @@ namespace Olca.Presentation.CustomScreen
             if(customScreen!=null&&customScreen.IsOpen)Olca.Unity.BattleVisualClock.Refresh();
             bool padHandled=HandleCustomGamepad();
             UpdateUndoButton();
-            UpdateInspectionButton();
+            RefreshHiddenCustomControls();
             RefreshTransformationButtons();
             if(!isScreenVisible)HideCustomGraphics();
             // 未初期化またはカスタム画面が開いていない場合は入力を受け付けない
             if (customScreen == null || !customScreen.IsOpen || customScreen.IsConfirming) return;
 
-            if(!padHandled)HandleInput();
+            if(!padHandled)
+            {
+                if(HandleCustomTap())return;
+                HandleInput();
+            }
         }
 
         private BattleSystem inspectionBattle;
-        private Button inspectionButton, hideCustomButton;
+        private readonly List<RaycastResult> outsideTapHits = new List<RaycastResult>();
+
+        private bool HandleCustomTap()
+        {
+            var touch = Touchscreen.current?.primaryTouch;
+            if (touch == null || !touch.tap.wasPressedThisFrame ||
+                !IsCustomPadUiActive() || handAnimating || DetailsInputBlocked ||
+                (customizeModeView != null && customizeModeView.IsActive))
+                return false;
+
+            var start = touch.startPosition.ReadValue();
+            var end = touch.position.ReadValue();
+            var battleView = GetComponentInParent<Olca.Presentation.Battle.BattleView>();
+            if (battleView != null && battleView.ContainsPlayerStatusPoint(start) &&
+                battleView.ContainsPlayerStatusPoint(end))
+            {
+                OpenCombatantDetails(0);
+                return true;
+            }
+
+            if (!isScreenVisible) return false;
+
+            var panel = transform.Find("BgCustom") as RectTransform
+                ?? transform.parent?.Find("BgCustom") as RectTransform;
+            var eventSystem = EventSystem.current;
+            if (panel == null || eventSystem == null) return false;
+
+            var canvas = panel.GetComponentInParent<Canvas>()?.rootCanvas;
+            var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera : null;
+
+            bool IsOutsidePanel(Vector2 position)
+            {
+                if (RectTransformUtility.RectangleContainsScreenPoint(panel, position, camera))
+                    return false;
+
+                // 画面外側のポーズなど、独立したUI操作を優先する。
+                eventSystem.RaycastAll(new PointerEventData(eventSystem) { position = position }, outsideTapHits);
+                return !outsideTapHits.Exists(hit => hit.module is GraphicRaycaster &&
+                    ExecuteEvents.GetEventHandler<IPointerDownHandler>(hit.gameObject) != null);
+            }
+
+            if (!IsOutsidePanel(start) || !IsOutsidePanel(end))
+                return false;
+
+            ToggleCustomPresentation();
+            return true;
+        }
         private GameObject hiddenCustomControls;
         private readonly Dictionary<Graphic,(bool enabled,bool raycast)> hiddenCustomGraphics=new Dictionary<Graphic,(bool,bool)>();
         public bool IsCustomPresentationHidden => !isScreenVisible;
@@ -368,12 +421,12 @@ namespace Olca.Presentation.CustomScreen
             if(hiddenCustomControls!=null||confirmButton==null)return;
             hiddenCustomControls=new GameObject("HiddenCustomControls",typeof(RectTransform));hiddenCustomControls.transform.SetParent(transform,false);
             var area=(RectTransform)hiddenCustomControls.transform;area.anchorMin=Vector2.zero;area.anchorMax=Vector2.one;area.offsetMin=area.offsetMax=Vector2.zero;
-            for(int i=0;i<3;i++){
-                int action=i;var obj=Instantiate(confirmButton.gameObject,hiddenCustomControls.transform);obj.SetActive(true);obj.name=i==0?"RestoreCustomPresentation":i==1?"InspectEnemies":"InspectPlayerHidden";
+            for(int i=0;i<2;i++){
+                int action=i;var obj=Instantiate(confirmButton.gameObject,hiddenCustomControls.transform);obj.SetActive(true);obj.name=i==0?"RestoreCustomPresentation":"InspectEnemies";
                 var button=obj.GetComponent<Button>();button.onClick=new Button.ButtonClickedEvent();button.navigation=new Navigation{mode=Navigation.Mode.None};
-                button.onClick.AddListener(()=>{if(!IsCustomPadUiActive())return;if(action==0)ToggleCustomPresentation();else OpenCombatantDetails(action==1?1:0);});
-                var rect=(RectTransform)obj.transform;rect.anchorMin=rect.anchorMax=new Vector2(.17f+i*.33f,.96f);rect.anchoredPosition=Vector2.zero;rect.sizeDelta=new Vector2(270,52);
-                var label=obj.GetComponentInChildren<Text>();if(label!=null){label.text=i==0?"カスタムに戻る":i==1?"敵の状態":"自分の状態";label.fontSize=24;}
+                button.onClick.AddListener(()=>{if(!IsCustomPadUiActive())return;if(action==0)ToggleCustomPresentation();else OpenCombatantDetails(1);});
+                var rect=(RectTransform)obj.transform;rect.anchorMin=rect.anchorMax=new Vector2(.33f+i*.34f,.96f);rect.anchoredPosition=Vector2.zero;rect.sizeDelta=new Vector2(270,52);
+                var label=obj.GetComponentInChildren<Text>();if(label!=null){label.text=i==0?"カスタムにもどる":"テキのジョウタイ";label.fontSize=24;}
                 Olca.Presentation.Dungeon.UiLook.Button(button);
             }
             hiddenCustomControls.SetActive(false);
@@ -381,27 +434,12 @@ namespace Olca.Presentation.CustomScreen
         private int inspectionIndex=>detailsDialog!=null?detailsDialog.InspectionIndex:-1;
         public void BindCombatants(BattleSystem battle)
         {
-            inspectionBattle=battle;ClosePadDetails();SetScreenVisibility(true);UpdateInspectionButton();
+            inspectionBattle=battle;ClosePadDetails();SetScreenVisibility(true);RefreshHiddenCustomControls();
         }
         private Enemy[] InspectionEnemies()=>inspectionBattle?.Enemies.Where(e=>!e.IsDead).ToArray()??System.Array.Empty<Enemy>();
-        private void UpdateInspectionButton()
+        private void RefreshHiddenCustomControls()
         {
             bool visible=inspectionBattle!=null&&!inspectionBattle.IsGameOver&&customScreen!=null&&customScreen.IsOpen&&!customScreen.IsConfirming;
-            if(inspectionButton==null&&confirmButton!=null){
-                var obj=Instantiate(confirmButton.gameObject,transform);obj.SetActive(true);obj.name="InspectCombatants";inspectionButton=obj.GetComponent<Button>();
-                inspectionButton.onClick=new Button.ButtonClickedEvent();inspectionButton.onClick.AddListener(()=>OpenCombatantDetails(0));
-                inspectionButton.navigation=new Navigation{mode=Navigation.Mode.None};
-                var rect=(RectTransform)obj.transform;rect.anchorMin=rect.anchorMax=new Vector2(.42f,.89f);rect.anchoredPosition=Vector2.zero;rect.sizeDelta=new Vector2(220,52);
-                var label=obj.GetComponentInChildren<Text>();if(label!=null){label.text="ジブン";label.fontSize=26;}
-                Olca.Presentation.Dungeon.UiLook.Button(inspectionButton);
-            }
-            if(inspectionButton!=null){inspectionButton.gameObject.SetActive(visible);inspectionButton.interactable=visible&&IsCustomPadUiActive()&&!handAnimating;}
-            if(hideCustomButton==null&&confirmButton!=null){
-                var obj=Instantiate(confirmButton.gameObject,transform);obj.SetActive(true);obj.name="HideCustomPresentation";hideCustomButton=obj.GetComponent<Button>();hideCustomButton.onClick=new Button.ButtonClickedEvent();hideCustomButton.onClick.AddListener(ToggleCustomPresentation);hideCustomButton.navigation=new Navigation{mode=Navigation.Mode.None};
-                var rect=(RectTransform)obj.transform;rect.anchorMin=rect.anchorMax=new Vector2(.73f,.89f);rect.anchoredPosition=Vector2.zero;rect.sizeDelta=new Vector2(270,52);
-                var label=obj.GetComponentInChildren<Text>();if(label!=null){label.text="画面を隠す";label.fontSize=24;}Olca.Presentation.Dungeon.UiLook.Button(hideCustomButton);
-            }
-            if(hideCustomButton!=null){hideCustomButton.gameObject.SetActive(visible);hideCustomButton.interactable=visible&&IsCustomPadUiActive()&&!handAnimating;}
             if(!visible&&!isScreenVisible)SetScreenVisibility(true);
 
             if(DetailsOpen&&inspectionIndex>=0&&!visible)ClosePadDetails();
@@ -647,9 +685,8 @@ namespace Olca.Presentation.CustomScreen
                 if(indicator!=null)foreach(Transform slot in indicator){var rect=slot as RectTransform;if(rect!=null){var original=State(rect);rect.sizeDelta=Vector2.Lerp(original.Size,new Vector2(64,64),amount);}}
                 Move(owner.confirmButton?.transform as RectTransform,-715,amount);
                 Move(owner.undoCustomizationButton?.transform as RectTransform,-715,amount);
-                foreach(var button in new[]{owner.confirmButton,owner.undoCustomizationButton,owner.inspectionButton,owner.hideCustomButton}){
-                    if(button==null)continue;var rect=(RectTransform)button.transform;
-                    if(button==owner.inspectionButton||button==owner.hideCustomButton)Move(rect,700,amount,96);
+                foreach(var button in new[]{owner.confirmButton,owner.undoCustomizationButton}){
+                    if(button==null)continue;
                     Font(button.GetComponentInChildren<Text>(true),button==owner.confirmButton?40:36,amount);
                 }
                 foreach(var hand in owner.handCardViews)if(hand!=null)foreach(var text in hand.GetComponentsInChildren<Text>(true))if(text.name=="CostText"){Move(text.rectTransform,-80,amount,70);Font(text,40,amount);}
@@ -1980,8 +2017,6 @@ namespace Olca.Presentation.CustomScreen
             if(customizeModeView!=null){customizeModeView.OnExecuteRequested-=OnCustomizeExecuteRequested;customizeModeView.OnCancelled-=OnCustomizeModeCancelled;}
             if(cursor!=null)cursor.OnCursorMoved-=OnCursorMoved;
             UnbindTransformations();inspectionBattle=null;
-            if(inspectionButton!=null)inspectionButton.gameObject.SetActive(false);
-            if(hideCustomButton!=null)hideCustomButton.gameObject.SetActive(false);
             ConfigureLogicalConfirmation(null,null);
             Olca.Unity.BattleVisualClock.SetPaused(this,false);
             ReleaseOwnedArtwork();

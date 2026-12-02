@@ -113,6 +113,25 @@ namespace Olca.Presentation.Battle
         }
 
         private CombatStatusIconStrip statusIcons;
+
+        internal bool ContainsPlayerStatusPoint(Vector2 screenPosition)
+        {
+            if (playerHpText == null || !playerHpText.isActiveAndEnabled) return false;
+
+            var canvas = playerHpText.canvas?.rootCanvas;
+            var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera : null;
+            var hp = playerHpText.rectTransform;
+            var frame = hp.parent as RectTransform;
+            // HPの文字だけでなく、文字を囲む表示枠もタップ対象にする。
+            if (frame != null && frame != customScreenContainer && frame.GetComponent<Image>() != null)
+                hp = frame;
+
+            return RectTransformUtility.RectangleContainsScreenPoint(hp, screenPosition, camera) ||
+                (statusIcons != null && statusIcons.VisibleCount > 0 &&
+                 RectTransformUtility.RectangleContainsScreenPoint(
+                     (RectTransform)statusIcons.transform, screenPosition, camera));
+        }
         private void RefreshStatusIcons()
         {
             if(!isActiveAndEnabled||customInspectionHidden||battleSystem==null||battleSystem.IsGameOver||playerHpText==null||!playerHpText.isActiveAndEnabled){statusIcons?.Clear();return;}
