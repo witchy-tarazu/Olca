@@ -14,6 +14,77 @@ using UnityEngine.UI;
 
 namespace Olca.Tests
 {
+    public sealed class Japanese509Tests
+    {
+        private static readonly BindingFlags Fields=BindingFlags.Instance|BindingFlags.NonPublic;
+        private static Text Label(GameObject root,string name){var g=new GameObject(name,typeof(RectTransform),typeof(Text));g.transform.SetParent(root.transform,false);var t=g.GetComponent<Text>();t.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");return t;}
+        private static void PositiveGlyphGaps(Text text,int expectedLines)
+        {
+            Canvas.ForceUpdateCanvases();using(var g=new TextGenerator()){
+                g.Populate(text.text,text.GetGenerationSettings(text.rectTransform.rect.size));Assert.AreEqual(expectedLines,g.lineCount);Assert.GreaterOrEqual(g.characterCountVisible,text.text.Length,"末尾まで表示する");var boxes=new List<Rect>();
+                for(int v=0;v+3<g.verts.Count;v+=4){var quad=g.verts.Skip(v).Take(4).Select(x=>x.position).ToArray();var box=Rect.MinMaxRect(quad.Min(x=>x.x),quad.Min(x=>x.y),quad.Max(x=>x.x),quad.Max(x=>x.y));if(box.width>.01f&&box.height>.01f)boxes.Add(box);}
+                var rows=new List<List<Rect>>();foreach(var box in boxes.OrderByDescending(b=>b.center.y)){if(rows.Count==0||rows.Last()[0].center.y-box.center.y>text.fontSize*.65f)rows.Add(new List<Rect>());rows.Last().Add(box);}Assert.AreEqual(expectedLines,rows.Count);for(int row=1;row<rows.Count;row++)Assert.Greater(rows[row-1].Min(b=>b.yMin)-rows[row].Max(b=>b.yMax),1f,"隣接行の実字形に隙間を保つ");
+            }
+        }
+        [TestCase(1920)] [TestCase(1440)]
+        public void 資源報酬509の三行を字形接触させず全文表示する(int width)
+        {
+            var root=new GameObject("ResourceGlyph509",typeof(RectTransform));try{
+                ((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var factory=new Olca.Presentation.Management.GameplayPanelFactory(root.transform,Resources.Load<Font>("OlcaUI/MenuText"),null);factory.Reward(true,out var message,out _,true);message.text="通貨報酬: 20\n所持: 0（攻略中のみ）\n評価: 優 / 撃破タイム: 00:03.28";Assert.AreEqual(1f,message.lineSpacing);PositiveGlyphGaps(message,3);
+            }finally{Object.DestroyImmediate(root);}
+        }
+        [TestCase(1920)] [TestCase(1440)]
+        public void 外界509の共通案内は五行で全文と行間を保ちミニマップへ重ならない(int width)
+        {
+            var root=new GameObject("OutsideGlyph509",typeof(RectTransform));var resources=new Olca.Unity.ResourceManager();try{
+                ((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var panel=Olca.Presentation.Exploration.OutsideExplorationView.Create(root.transform,Resources.Load<Font>("OlcaUI/MenuText"),resources);var text=panel.GetComponentsInChildren<Text>(true).Single(t=>t.name=="OutsideMovementGuide");string original="移動 左: LeftArrow/A 右: RightArrow/D\nジャンプ: Space / ダッシュ: LeftShift/RightShift\n調べる/話す: Enter / カムイホイール: Tab";text.text=Olca.Presentation.Exploration.OutsideExplorationView.FormatTraversalGuide(original,true,true,true,true,1);Assert.AreEqual(original,Olca.Presentation.Exploration.OutsideExplorationView.FormatTraversalGuide(original,false,false,false,false,0));Assert.AreEqual("",Olca.Presentation.Exploration.OutsideExplorationView.FormatTraversalGuide("",true,true,true,true,1));foreach(var word in new[]{"方向保持で滑る","ジャンプで蹴る","二段ジャンプ","空中で押し直し","回復の左","落下復帰の穴","さらに左","呼吸0で復帰","ダッシュ待ち: 0.1s"})StringAssert.Contains(word,text.text);Assert.AreEqual(1.3f,text.lineSpacing);PositiveGlyphGaps(text,5);typeof(Olca.Presentation.Exploration.OutsideExplorationView).GetMethod("CreateMiniMap",Fields).Invoke(panel.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>(),null);var map=(RectTransform)panel.transform.Find("OutsideMiniMap");Assert.Greater(text.rectTransform.anchoredPosition.y-text.rectTransform.rect.height/2-(map.anchoredPosition.y+map.rect.height/2),1f);var ruins=(RectTransform)panel.transform.Find("OutsideRuinsPreview");Assert.Greater(-ruins.anchoredPosition.y-ruins.rect.height/2-(-map.anchoredPosition.y+map.rect.height/2),1f);
+            }finally{Object.DestroyImmediate(root);resources.Dispose();}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void 資源報酬509の原文は明示指定だけに限定しボタンと情報欄を保持する(bool natural)
+        {
+            var root=new GameObject("Resource509",typeof(RectTransform));try{
+                var original=Resources.Load<Font>("OlcaUI/MenuText");var factory=new Olca.Presentation.Management.GameplayPanelFactory(root.transform,original,null);var panel=factory.Reward(true,out var message,out var receive,natural);Assert.AreEqual(natural?"受け取る":"ウケトル",receive.GetComponentInChildren<Text>(true).text);Assert.AreEqual(3,panel.GetComponentsInChildren<Button>(true).Length);Assert.AreEqual("CurrencyRewardText",message.name);if(natural)Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),message.font);Assert.AreEqual(new Vector2(1280,320),message.rectTransform.sizeDelta);
+            }finally{Object.DestroyImmediate(root);}
+        }
+        [TestCase(1920)] [TestCase(1440)]
+        public void ダンジョン509は階と枚数だけ原文にしHPとダッシュの書体を保持する(int width)
+        {
+            var root=new GameObject("Dungeon509",typeof(RectTransform));try{
+                ((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var view=root.AddComponent<DungeonHudView>();
+                var hp=Label(root,"HP");var floor=Label(root,"Floor");var deck=Label(root,"Deck");var dash=Label(root,"Dash");
+                foreach(var pair in new[]{("hpText",hp),("progressText",floor),("deckCountText",deck),("dashStateText",dash)})typeof(DungeonHudView).GetField(pair.Item1,Fields).SetValue(view,pair.Item2);
+                var original=hp.font;var font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold");Assert.NotNull(font);view.ConfigureNaturalLabels(font);
+                var data=new DungeonHudData(90,100,2,40,false,false,30,3,2);view.Refresh(data);view.Refresh(data);
+                Assert.AreEqual("2階  2 / 40",floor.text);Assert.AreEqual("デッキ: 30枚\n獲得: 3枚",deck.text);Assert.AreSame(font,floor.font);Assert.AreSame(font,deck.font);Assert.AreSame(original,hp.font);Assert.AreSame(original,dash.font);Assert.AreEqual("HP: 90 / 100",hp.text);Assert.AreEqual("READY",dash.text);
+                foreach(char c in "階獲得枚")Assert.IsTrue(font.HasCharacter(c));
+            }finally{Object.DestroyImmediate(root);}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public async System.Threading.Tasks.Task 報酬509は原文の見出しと時間を反復表示し最初の確定だけを受理する(bool skip)
+        {
+            var root=new GameObject("Reward509",typeof(RectTransform));try{
+                ((RectTransform)root.transform).sizeDelta=new Vector2(1920,1080);var heading=Label(root,"TitleText");heading.text="カードを1枚獲得";
+                var view=root.AddComponent<CardSelectionView>();typeof(CardSelectionView).GetField("containerRoot",Fields).SetValue(view,root);typeof(CardSelectionView).GetField("deckCountText",Fields).SetValue(view,Label(root,"Deck"));typeof(CardSelectionView).GetField("cardItems",Fields).SetValue(view,new CardSelectionItemView[0]);view.ConfigurePresentation(heading.font,null,true);
+                var card=new Card("reward509","確認の剣ABC",1,CardRarity.Normal,CardCategory.Attack,ElementType.None,CardSeries.Sword,30,"確認します。ひらがなABC12!?");
+                for(int repeat=0;repeat<2;repeat++){
+                    var task=view.ShowAsync(new[]{card},30,battleLogicalFrames:61).AsTask();Assert.AreEqual("カードを1枚獲得",heading.text);Assert.AreEqual("撃破タイム: 00:01.01",root.transform.Find("BattleTimeText").GetComponent<Text>().text);var button=root.GetComponentInChildren<Button>(true);Assert.AreEqual("受け取らずに進む",button.GetComponentInChildren<Text>(true).text);
+                    Olca.Unity.GameplayPause.SetPaused(true);button.onClick.Invoke();Assert.IsFalse(task.IsCompleted);Olca.Unity.GameplayPause.SetPaused(false);Olca.Unity.GameplayPause.UpdateInputBarrier(false);Olca.Unity.GameplayPause.AdvanceLogicalFrame();Olca.Unity.GameplayPause.AdvanceLogicalFrame();
+                    if(skip)button.onClick.Invoke();typeof(CardSelectionView).GetMethod("OnItemClicked",Fields).Invoke(view,new object[]{card});button.onClick.Invoke();Assert.AreSame(skip?null:card,await task);Assert.IsFalse(root.activeSelf);Assert.AreEqual(1,root.GetComponentsInChildren<Button>(true).Length);
+                }
+            }finally{Object.DestroyImmediate(root);Olca.Unity.GameplayPause.SetPaused(false);Olca.Unity.GameplayPause.UpdateInputBarrier(false);Olca.Unity.GameplayPause.AdvanceLogicalFrame();Olca.Unity.GameplayPause.AdvanceLogicalFrame();}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void 報酬509のカード名と説明は明示指定だけ原文を保持する(bool natural)
+        {
+            var root=new GameObject("Card509",typeof(RectTransform));try{
+                var name=Label(root,"Name");var desc=Label(root,"Description");var view=root.AddComponent<CardSelectionItemView>();typeof(CardSelectionItemView).GetField("cardNameText",Fields).SetValue(view,name);typeof(CardSelectionItemView).GetField("cardDescText",Fields).SetValue(view,desc);
+                var card=new Card("reward509","確認の剣ABC",1,CardRarity.Normal,CardCategory.Attack,ElementType.None,CardSeries.Sword,30,"確認します。ひらがなABC12!?");view.ConfigurePresentation(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),null,natural);view.Setup(card);view.Setup(card);
+                string n=CustomDisplay.CardDisplayName(card),d=CustomDisplay.CardDisplayDescription(card);Assert.AreEqual(natural?n:CustomDisplay.Katakana(n),name.text);Assert.AreEqual(natural?d:CustomDisplay.Katakana(d),desc.text);Assert.AreEqual(1,root.GetComponentsInChildren<ScrollRect>(true).Length);Assert.AreEqual(1,root.GetComponentsInChildren<Image>(true).Count(x=>x.name=="RewardCardIllustration"));Assert.IsFalse(desc.supportRichText);
+            }finally{Object.DestroyImmediate(root);}
+        }
+    }
+
     public sealed class DepartureJapanese504Tests
     {
         [TestCase(1920)] [TestCase(1440)]

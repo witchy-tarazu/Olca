@@ -29,7 +29,7 @@ namespace Olca.Presentation.Exploration
         public void ConfigureMapDoor(Action travel,Func<bool> canUse,Func<string> message)
         {
             travelMap=travel;canTravelMap=canUse;mapDoorMessage=message;
-            if(mapDoor==null){var factory=new Olca.Presentation.Management.GameplayPanelFactory(transform,gaugeLabel.font,null);mapDoor=factory.Button("OutsideMapDoor","シヨウ マップ イドウ（カリ）",transform,new Vector2(.5f,1),new Vector2(0,-170));Olca.Presentation.Dungeon.UiLook.MenuButton(mapDoor);mapDoor.navigation=new Navigation{mode=Navigation.Mode.None};var text=mapDoor.GetComponentInChildren<Text>();text.resizeTextForBestFit=true;text.resizeTextMinSize=18;text.resizeTextMaxSize=24;text.horizontalOverflow=HorizontalWrapMode.Wrap;text.raycastTarget=false;}
+            if(mapDoor==null){var factory=new Olca.Presentation.Management.GameplayPanelFactory(transform,gaugeLabel.font,null);mapDoor=factory.Button("OutsideMapDoor","試用マップ移動（仮）",transform,new Vector2(.5f,1),new Vector2(0,-170));Olca.Presentation.Dungeon.UiLook.MenuButton(mapDoor);mapDoor.navigation=new Navigation{mode=Navigation.Mode.None};var text=mapDoor.GetComponentInChildren<Text>();text.resizeTextForBestFit=true;text.resizeTextMinSize=18;text.resizeTextMaxSize=24;text.horizontalOverflow=HorizontalWrapMode.Wrap;text.raycastTarget=false;}
             if(mapDoorMarker==null){var go=new GameObject("OutsideMapDoorMarker",typeof(RectTransform),typeof(Image));go.transform.SetParent(transform,false);mapDoorMarker=go.GetComponent<Image>();mapDoorMarker.sprite=trialDoor.sprite;mapDoorMarker.type=Image.Type.Sliced;mapDoorMarker.color=new Color(.15f,.45f,.55f,.6f);mapDoorMarker.raycastTarget=false;var rect=mapDoorMarker.rectTransform;rect.anchorMin=rect.anchorMax=new Vector2(0,.21f);rect.pivot=new Vector2(.5f,0);rect.sizeDelta=new Vector2(90,190);go.transform.SetSiblingIndex(player.transform.GetSiblingIndex());}
             var captured=context;var lease=presentation;mapDoor.onClick=new Button.ButtonClickedEvent();mapDoor.onClick.AddListener(()=>{
                 if(this==null||!IsOpen||!CanPlay||captured==null||!ReferenceEquals(context,captured)||!captured.IsCurrent||lease==null||!ReferenceEquals(presentation,lease)||!lease.IsCurrent||!mapDoor.isActiveAndEnabled||!mapDoor.interactable||canTravelMap?.Invoke()!=true)return;
@@ -41,7 +41,7 @@ namespace Olca.Presentation.Exploration
             if(mapDoor==null)return;var core=presentation.Core;bool registered=travelMap!=null&&OutsideTrialRoute.KnownMap(core.TrialMapId)&&core.Definition.Id=="validation-landing-32";
             mapDoorMarker.gameObject.SetActive(registered);mapDoorMarker.rectTransform.anchoredPosition=new Vector2(x,-verticalOffset*pixelsPerWorldUnit);
             mapDoor.gameObject.SetActive(registered&&Math.Abs(core.Position-OutsideTrialRoute.DoorPosition(core))<=3*OutsideMovementDefinition.UnitsPerWorldUnit);
-            mapDoor.GetComponent<RectTransform>().sizeDelta=new Vector2(Mathf.Clamp(((RectTransform)transform).rect.width-1440,180,380),90);mapDoor.interactable=CanPlay&&canTravelMap?.Invoke()==true;mapDoor.GetComponentInChildren<Text>().text=(mapDoorMessage?.Invoke()??"シヨウ マップ イドウ（カリ）");
+            mapDoor.GetComponent<RectTransform>().sizeDelta=new Vector2(Mathf.Clamp(((RectTransform)transform).rect.width-1440,180,380),90);mapDoor.interactable=CanPlay&&canTravelMap?.Invoke()==true;mapDoor.GetComponentInChildren<Text>().text=(mapDoorMessage?.Invoke()??"試用マップ移動（仮）");
         }
         private void ClearMapDoor(){travelMap=null;canTravelMap=null;mapDoorMessage=null;if(mapDoor!=null){mapDoor.onClick.RemoveAllListeners();mapDoor.interactable=false;mapDoor.gameObject.SetActive(false);}if(mapDoorMarker!=null)mapDoorMarker.gameObject.SetActive(false);}
         private Func<long> miniMapRevision;private Func<OutsideTrialMapOverview[]> miniMapSource;
@@ -55,7 +55,7 @@ namespace Olca.Presentation.Exploration
             if(target==null)return;
             double x=target.GuidePosition/(double)OutsideMovementDefinition.UnitsPerWorldUnit;
             string direction=Math.Abs(x-playerX)<.5&&Math.Abs(playerY)<.5?"ココ":x>playerX?"→":x<playerX?"←":playerY>0?"↓":"↑";
-            navigationLabel.text=direction+" "+target.Title+(target.ViaExit?" / イドウグチ":"")+"（カリ）";
+            navigationLabel.text=direction+" "+target.Title+(target.ViaExit?" / 移動口":"")+"（カリ）";
             miniMapTarget.rectTransform.anchoredPosition=new Vector2(Mathf.Clamp(-200+(float)(x/4-miniMapLeft)*50,-192,192),Mathf.Clamp(-14-miniMapBottom*16,-22,22));
             // 同地点のP/Rを覆わない。目的地点自体は動かさず記号だけ横へ逃がす。
             var at=miniMapTarget.rectTransform.anchoredPosition;bool overlap=(at-miniMapPlayer.rectTransform.anchoredPosition).sqrMagnitude<24*24||(miniMapRecovery.gameObject.activeSelf&&(at-miniMapRecovery.rectTransform.anchoredPosition).sqrMagnitude<24*24);
@@ -94,9 +94,9 @@ namespace Olca.Presentation.Exploration
         }
         private void CreateMiniMap()
         {
-            var go=new GameObject("OutsideMiniMap",typeof(RectTransform),typeof(Image));go.transform.SetParent(transform,false);miniMapPanel=(RectTransform)go.transform;miniMapPanel.anchorMin=miniMapPanel.anchorMax=new Vector2(0,1);miniMapPanel.anchoredPosition=new Vector2(255,-348);miniMapPanel.sizeDelta=new Vector2(430,96);var panel=go.GetComponent<Image>();panel.color=new Color(.005f,.03f,.045f,.97f);panel.raycastTarget=false;
-            Text Label(string name,string text,Vector2 at,Vector2 size,int points){var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(go.transform,false);var t=obj.GetComponent<Text>();t.font=gaugeLabel.font;t.text=text;t.fontSize=points;t.color=Color.white;t.alignment=TextAnchor.MiddleCenter;t.raycastTarget=false;t.rectTransform.anchoredPosition=at;t.rectTransform.sizeDelta=size;return t;}
-            Label("MiniMapTitle","ミニマップ（シヨウ）",new Vector2(0,35),new Vector2(410,24),14);Label("MiniMapLegend","P: ゲンザイチ / R: カイフク / !: アンナイ",new Vector2(0,-36),new Vector2(420,20),12);
+            var go=new GameObject("OutsideMiniMap",typeof(RectTransform),typeof(Image));go.transform.SetParent(transform,false);miniMapPanel=(RectTransform)go.transform;miniMapPanel.anchorMin=miniMapPanel.anchorMax=new Vector2(0,1);miniMapPanel.anchoredPosition=new Vector2(255,-360);miniMapPanel.sizeDelta=new Vector2(430,96);var panel=go.GetComponent<Image>();panel.color=new Color(.005f,.03f,.045f,.97f);panel.raycastTarget=false;
+            Text Label(string name,string text,Vector2 at,Vector2 size,int points){var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(go.transform,false);var t=obj.GetComponent<Text>();t.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??gaugeLabel.font;t.text=text;t.fontSize=points;t.color=Color.white;t.alignment=TextAnchor.MiddleCenter;t.raycastTarget=false;t.rectTransform.anchoredPosition=at;t.rectTransform.sizeDelta=size;return t;}
+            Label("MiniMapTitle","ミニマップ（試用）",new Vector2(0,35),new Vector2(410,24),14);Label("MiniMapLegend","P: 現在地 / R: 回復 / !: 案内",new Vector2(0,-36),new Vector2(420,20),12);
             Image Tile(string name,Vector2 at,Vector2 size){var obj=new GameObject(name,typeof(RectTransform),typeof(Image));obj.transform.SetParent(go.transform,false);var image=obj.GetComponent<Image>();image.raycastTarget=false;image.rectTransform.anchoredPosition=at;image.rectTransform.sizeDelta=size;return image;}
             miniMapCells=new Image[24];for(int row=0;row<3;row++)for(int column=0;column<8;column++)miniMapCells[row*8+column]=Tile("MiniMapCell_"+column+"_"+row,new Vector2(-175+column*50,-16+row*16),new Vector2(48,14));
             Image Marker(string name,string text,Color color){var im=Tile(name,Vector2.zero,new Vector2(16,16));im.color=color;var label=Label(name+"Label",text,Vector2.zero,new Vector2(16,20),12);label.transform.SetParent(im.transform,false);return im;}
@@ -265,7 +265,7 @@ namespace Olca.Presentation.Exploration
                 var text=new GameObject("OutsideBreathLabel",typeof(RectTransform),typeof(Text));text.transform.SetParent(go.transform,false);breathLabel=text.GetComponent<Text>();breathLabel.font=movementGuideText.font;breathLabel.fontSize=18;breathLabel.verticalOverflow=VerticalWrapMode.Overflow;breathLabel.color=Color.white;breathLabel.alignment=TextAnchor.LowerCenter;breathLabel.raycastTarget=false;var tr=text.GetComponent<RectTransform>();tr.anchorMin=new Vector2(0,1);tr.anchorMax=Vector2.one;tr.pivot=new Vector2(.5f,0);tr.anchoredPosition=new Vector2(0,4);tr.sizeDelta=new Vector2(0,26);
             }
             if(breathPanel==null)return;breathPanel.gameObject.SetActive(visible);if(!visible)return;
-            float fraction=(float)presentation.BreathFramesRemaining/presentation.BreathMaximumFrames;breathFill.rectTransform.sizeDelta=new Vector2(216*Mathf.Clamp01(fraction),10);breathLabel.text="コキュウ（カリ） "+(Math.Ceiling(presentation.BreathFramesRemaining/6d)/10d).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"s";
+            float fraction=(float)presentation.BreathFramesRemaining/presentation.BreathMaximumFrames;breathFill.rectTransform.sizeDelta=new Vector2(216*Mathf.Clamp01(fraction),10);breathLabel.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??breathLabel.font;breathLabel.text="呼吸（仮） "+(Math.Ceiling(presentation.BreathFramesRemaining/6d)/10d).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"s";
         }
         private void DestroyGapImages(){foreach(var image in gapImages)if(image!=null){if(UnityEngine.Application.isPlaying)Destroy(image.gameObject);else DestroyImmediate(image.gameObject);}gapImages.Clear();}
         private readonly Image[] afterimageImages=new Image[4];
@@ -323,7 +323,7 @@ namespace Olca.Presentation.Exploration
                 if(profile!=null)foreach(var area in profile.Waters){var go=new GameObject("OutsideTrialWater-"+area.Id,typeof(RectTransform),typeof(Image));go.transform.SetParent(transform,false);var image=go.GetComponent<Image>();image.color=new Color(.08f,.55f,.75f,.26f);image.raycastTarget=false;image.rectTransform.anchorMin=image.rectTransform.anchorMax=new Vector2(0,.21f);image.rectTransform.pivot=Vector2.zero;go.transform.SetSiblingIndex(player.transform.GetSiblingIndex());waterImages.Add(image);waterSurfaces[image]=new List<Image>();}
 
                 var title=transform.Find("OutsideExplorationTitle")?.GetComponent<Text>();
-                if(title!=null)title.text=profile!=null&&profile.Walls.Count>0?"ガイカイ タンサク / ケンショウ カベ（"+(profile.WallActionsUnlocked?"ノウリョク カリカイホウ":"ノウリョク ミカイホウ")+"）":"ガイカイ タンサク  /  ケンショウ チケイ";
+                if(title!=null){title.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??title.font;title.text=profile!=null&&profile.Walls.Count>0?"外界探索 / ケンショウ カベ（"+(profile.WallActionsUnlocked?"能力仮解放":"能力未解放")+"）":"外界探索  /  ケンショウ チケイ";}
             }
             for(int i=0;i<wallImages.Count;i++){
                 var wall=profile.Walls[i];var image=wallImages[i];image.gameObject.SetActive(true);
@@ -352,14 +352,19 @@ namespace Olca.Presentation.Exploration
                 var rect=image.rectTransform;rect.pivot=sprite.pivot/sprite.rect.size;rect.sizeDelta=new Vector2(sprite.bounds.size.x,sprite.bounds.size.y)*pixelsPerWorldUnit;
                 rect.anchoredPosition=new Vector2(Origin(sample.X),(sample.Y/unit-verticalOffset)*pixelsPerWorldUnit);rect.localScale=new Vector3(-sample.Facing,1,1);
             }
-            if(movementGuideText.text.Length>0){
-                if(profile!=null&&profile.WallActionsUnlocked&&profile.Walls.Count>0)movementGuideText.text+="\nタイオウするカベ: ホウコウホジでスベル / ジャンプでケる";
-                if(profile?.DoubleJumpUnlocked==true)movementGuideText.text+="\nニダンジャンプ: クウチュウでオシナオシ（カリ カイホウ）";
-                if(profile?.Water!=null)movementGuideText.text+="\nアナのサラにヒダリ: ミズ（カリ） / コキュウ0でフッキ";
-                if(profile?.FloorGaps.Count>0)movementGuideText.text+="\nカイフクのヒダリ: ラッカ フッキのシヨウアナ（カリ）";
-                if(core.DashCooldownRemaining>0)movementGuideText.text+="\nダッシュ マチ: "+(Math.Ceiling(core.DashCooldownRemaining/6d)/10d).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"s";
-            }
+            movementGuideText.text=FormatTraversalGuide(movementGuideText.text,profile!=null&&profile.WallActionsUnlocked&&profile.Walls.Count>0,profile?.DoubleJumpUnlocked==true,profile?.Water!=null,profile?.FloorGaps.Count>0,core.DashCooldownRemaining);
         }
+        // 共通案内は同じ情報をまとめ、操作対象や地形を覆わない5行以内の配置で読む。
+        public static string FormatTraversalGuide(string instructions,bool wall,bool doubleJump,bool water,bool gap,long dashCooldownFrames)
+        {
+            if(string.IsNullOrEmpty(instructions))return instructions;
+            string value=instructions;
+            if(dashCooldownFrames>0)value+=" / ダッシュ待ち: "+(Math.Ceiling(dashCooldownFrames/6d)/10d).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)+"s";
+            var movement=new List<string>();if(wall)movement.Add("対応壁: 方向保持で滑る・ジャンプで蹴る");if(doubleJump)movement.Add("二段ジャンプ: 空中で押し直し（仮解放）");if(movement.Count>0)value+="\n"+string.Join(" / ",movement);
+            var terrain=new List<string>();if(gap)terrain.Add("回復の左: 落下復帰の穴（仮）");if(water)terrain.Add(gap?"さらに左: 水・呼吸0で復帰（仮）":"穴のさらに左: 水・呼吸0で復帰（仮）");if(terrain.Count>0)value+="\n"+string.Join(" / ",terrain);
+            return value;
+        }
+
         private void ClearTraversalDisplay()
         {foreach(var image in afterimageImages)if(image!=null){image.enabled=false;image.sprite=null;}foreach(var image in wallImages)if(image!=null)image.gameObject.SetActive(false);foreach(var image in gapImages)if(image!=null)image.gameObject.SetActive(false);foreach(var image in waterImages)if(image!=null)image.gameObject.SetActive(false);if(breathPanel!=null)breathPanel.gameObject.SetActive(false);}
         private void ReleaseTraversalReferences(){if(forestCover486!=null){var texture=forestCover486.texture;if(Application.isPlaying){Destroy(forestCover486);Destroy(texture);}else{DestroyImmediate(forestCover486);DestroyImmediate(texture);}forestCover486=null;}trialWideSwordEffect?.Dispose();trialWideSwordEffect=null;trialSpearBody?.Dispose();trialSpearBody=null;trialShotBody?.Dispose();trialShotBody=null;initialShotMotion?.Dispose();initialShotMotion=null;trialSwordMotion?.Dispose();trialSwordMotion=null;trialBombMotion?.Dispose();trialBombMotion=null;slashSprites?.Dispose();slashSprites=null;trialChargeMotion?.Dispose();trialChargeMotion=null;trialGroundCombo?.Dispose();trialGroundCombo=null;trialFireBody?.Dispose();trialFireBody=null;ClearTraversalDisplay();DestroyGapImages();DestroyWaterImages();if(breathPanel!=null){if(UnityEngine.Application.isPlaying)Destroy(breathPanel.gameObject);else DestroyImmediate(breathPanel.gameObject);}breathPanel=breathFill=null;breathLabel=null;wallSlideFrames=null;traversalDashSprite=null;trialKickPrepare=trialKickContact=trialAirForwardContact=trialDashKickContact=null;trialComboSprites=trialAirDownSprites=null;traversalResources=null;renderedTraversal=null;wallImages.Clear();}
@@ -387,13 +392,13 @@ namespace Olca.Presentation.Management
             if(open||names==null||names.Length<1||names.Length>2||System.Array.Exists(names,string.IsNullOrWhiteSpace))throw new System.ArgumentException("閉鎖中の試用ホイールへ1〜2項目を指定してください");
             choices=(string[])names.Clone();currentChoice=current;tryChoice=apply;choiceError=null;
             if(choices.Length==2&&alternate==null){var go=new UnityEngine.GameObject("KamuiWheelAlternate",typeof(UnityEngine.RectTransform),typeof(UnityEngine.UI.Image),typeof(UnityEngine.UI.Button));go.transform.SetParent(transform,false);alternate=go.GetComponent<UnityEngine.UI.Button>();alternate.navigation=new UnityEngine.UI.Navigation{mode=UnityEngine.UI.Navigation.Mode.None};Olca.Presentation.Dungeon.UiLook.MenuButton(alternate);go.GetComponent<UnityEngine.UI.Image>().raycastTarget=false;alternateLabel=Text("KamuiWheelAlternateLabel","",choiceFont,UnityEngine.Vector2.zero,new UnityEngine.Vector2(340,100),24,go.transform);}
-            ((UnityEngine.RectTransform)confirm.transform).anchoredPosition=new UnityEngine.Vector2(0,choices.Length==1?0:75);((UnityEngine.RectTransform)confirm.transform).sizeDelta=choices.Length==1?new UnityEngine.Vector2(250,90):new UnityEngine.Vector2(350,110);normalLabel.rectTransform.sizeDelta=choices.Length==1?new UnityEngine.Vector2(240,80):new UnityEngine.Vector2(340,100);normalLabel.text=choices[0]+(current==0?"\n[ゲンザイ]":"");
-            if(alternate!=null){alternate.gameObject.SetActive(choices.Length==2);((UnityEngine.RectTransform)alternate.transform).anchoredPosition=new UnityEngine.Vector2(0,-75);((UnityEngine.RectTransform)alternate.transform).sizeDelta=new UnityEngine.Vector2(350,110);if(choices.Length==2)alternateLabel.text=choices[1]+(current==1?"\n[ゲンザイ]":"");}
+            ((UnityEngine.RectTransform)confirm.transform).anchoredPosition=new UnityEngine.Vector2(0,choices.Length==1?0:75);((UnityEngine.RectTransform)confirm.transform).sizeDelta=choices.Length==1?new UnityEngine.Vector2(250,90):new UnityEngine.Vector2(350,110);normalLabel.rectTransform.sizeDelta=choices.Length==1?new UnityEngine.Vector2(240,80):new UnityEngine.Vector2(340,100);normalLabel.font=UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/LINESeedJP-Bold")??choiceFont;normalLabel.text=choices[0]+(current==0?"\n[現在]":"");
+            if(alternate!=null){alternate.gameObject.SetActive(choices.Length==2);((UnityEngine.RectTransform)alternate.transform).anchoredPosition=new UnityEngine.Vector2(0,-75);((UnityEngine.RectTransform)alternate.transform).sizeDelta=new UnityEngine.Vector2(350,110);alternateLabel.font=UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/LINESeedJP-Bold")??choiceFont;if(choices.Length==2)alternateLabel.text=choices[1]+(current==1?"\n[現在]":"");}
         }
         private void TryConfirmChoice()
         {
             if(!open||!HasSelection||!confirm.interactable||owner?.IsCurrent!=true||parentAlive?.Invoke()!=true)return;
-            if(tryChoice!=null&&!tryChoice(selectedChoice)){choiceError="キリカエ デキマセン / サイカクテイ マタハ トジル";status.text=choiceError;return;}
+            if(tryChoice!=null&&!tryChoice(selectedChoice)){choiceError="切り替えできません / 再確定または閉じる";status.text=choiceError;return;}
             confirm.onClick.Invoke();
         }
 
@@ -410,8 +415,8 @@ namespace Olca.Presentation.Management
             var circle=new UnityEngine.GameObject("KamuiWheelRing",typeof(UnityEngine.RectTransform),typeof(OutsideKamuiWheelRing));circle.transform.SetParent(transform,false);((UnityEngine.RectTransform)circle.transform).sizeDelta=new UnityEngine.Vector2(300,300);ring=circle.GetComponent<OutsideKamuiWheelRing>();ring.raycastTarget=false;
             var item=new UnityEngine.GameObject("KamuiWheelNormal",typeof(UnityEngine.RectTransform),typeof(UnityEngine.UI.Image),typeof(UnityEngine.UI.Button));item.transform.SetParent(transform,false);((UnityEngine.RectTransform)item.transform).sizeDelta=new UnityEngine.Vector2(250,90);confirm=item.GetComponent<UnityEngine.UI.Button>();confirm.navigation=new UnityEngine.UI.Navigation{mode=UnityEngine.UI.Navigation.Mode.None};Olca.Presentation.Dungeon.UiLook.MenuButton(confirm);item.GetComponent<UnityEngine.UI.Image>().raycastTarget=false;
             normalLabel=Text("KamuiWheelNormalLabel","ツウジョウ ジョウタイ",font,UnityEngine.Vector2.zero,new UnityEngine.Vector2(240,80),24,item.transform);
-            status=Text("KamuiWheelSelection","ミセンタク",font,new UnityEngine.Vector2(0,-195),new UnityEngine.Vector2(700,50),24);
-            hint=Text("KamuiWheelHint","ヒダリ スティック: センタク / ケッテイ ボタン: カクテイ\nヒラク ボタンヲ ハナス: トジル",font,new UnityEngine.Vector2(0,-270),new UnityEngine.Vector2(740,85),22);
+            status=Text("KamuiWheelSelection","未選択",font,new UnityEngine.Vector2(0,-195),new UnityEngine.Vector2(700,50),24);
+            hint=Text("KamuiWheelHint","左スティック: 選択 / ケッテイ ボタン: 確定\nヒラク ボタンヲ ハナス: 閉じる",font,new UnityEngine.Vector2(0,-270),new UnityEngine.Vector2(740,85),22);
             var hidden=new UnityEngine.GameObject("KamuiWheelRelease",typeof(UnityEngine.RectTransform),typeof(UnityEngine.UI.Button));hidden.transform.SetParent(transform,false);((UnityEngine.RectTransform)hidden.transform).sizeDelta=UnityEngine.Vector2.zero;cancel=hidden.GetComponent<UnityEngine.UI.Button>();cancel.navigation=new UnityEngine.UI.Navigation{mode=UnityEngine.UI.Navigation.Mode.None};
             gameObject.SetActive(false);
         }
@@ -422,7 +427,7 @@ namespace Olca.Presentation.Management
         public bool Open(DialogManager manager,IDialogOwner current,System.Func<bool> alive,System.Func<bool> allowed,System.Action<bool> paused,bool wasConfirmHeld,UnityEngine.Vector2 direction,string openLabel="LB",string confirmLabel="South")
         {
             if(open||manager==null||manager.ActiveCount!=0||current?.IsCurrent!=true||alive==null||!alive())return false;
-            hint.text="ヒダリ スティック: センタク / "+confirmLabel+": カクテイ\n"+openLabel+" ヲ ハナス: トジル";
+            hint.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??hint.font;hint.text="左スティック: 選択 / "+confirmLabel+": 確定\n"+openLabel+" を離す: 閉じる";
             dialogs=manager;owner=current;parentAlive=alive;canConfirm=allowed;pause=paused;confirmHeld=wasConfirmHeld;open=true;LastResult=null;confirm.onClick=new UnityEngine.UI.Button.ButtonClickedEvent();cancel.onClick=new UnityEngine.UI.Button.ButtonClickedEvent();Select(direction);
             long ticket=++epoch;
             try{var task=manager.Show(current,gameObject,confirm,cancel,result=>Finish(ticket,result),manageMenu:false,inputAllowed:()=>open&&this!=null&&parentAlive?.Invoke()==true);if(task.IsCompleted){Finish(ticket,task.Result);return false;}if(!open)return false;pauseOwned=true;pause?.Invoke(true);return true;}
@@ -437,7 +442,7 @@ namespace Olca.Presentation.Management
             confirm.onClick.AddListener(()=>{if(open&&ticket==epoch)SelectChoice(0);});
             if(alternate!=null){alternate.onClick=new UnityEngine.UI.Button.ButtonClickedEvent();alternate.onClick.AddListener(()=>{if(!open||ticket!=epoch||owner?.IsCurrent!=true||parentAlive?.Invoke()!=true)return;SelectChoice(1);menuAlternate=true;try{confirm.onClick.Invoke();}finally{menuAlternate=false;}});}
             menuMode=true;SetMenuSurface(true);hint.text=guide;SelectChoice(-1);confirm.interactable=true;
-            try{var task=manager.ShowPersistent(current,gameObject,confirm,cancel,()=>{if(menuAlternate)SelectChoice(1);if(parentAlive?.Invoke()!=true||canConfirm?.Invoke()!=true)return false;if(tryChoice!=null&&!tryChoice(selectedChoice)){choiceError="キリカエ デキマセン / サイカクテイ マタハ モドる";status.text=choiceError;return false;}return true;},result=>Finish(ticket,result));if(task.IsCompleted){Finish(ticket,task.Result);return false;}pauseOwned=true;pause?.Invoke(true);return true;}
+            try{var task=manager.ShowPersistent(current,gameObject,confirm,cancel,()=>{if(menuAlternate)SelectChoice(1);if(parentAlive?.Invoke()!=true||canConfirm?.Invoke()!=true)return false;if(tryChoice!=null&&!tryChoice(selectedChoice)){choiceError="切り替えできません / 再確定または戻る";status.text=choiceError;return false;}return true;},result=>Finish(ticket,result));if(task.IsCompleted){Finish(ticket,task.Result);return false;}pauseOwned=true;pause?.Invoke(true);return true;}
             catch{Abort();throw;}
         }
         private bool menuMode,menuAlternate;
@@ -445,7 +450,7 @@ namespace Olca.Presentation.Management
         {
             confirm.GetComponent<UnityEngine.UI.Image>().raycastTarget=value;if(alternate!=null)alternate.GetComponent<UnityEngine.UI.Image>().raycastTarget=value;
             var rect=(UnityEngine.RectTransform)cancel.transform;rect.sizeDelta=value?new UnityEngine.Vector2(280,60):UnityEngine.Vector2.zero;rect.anchoredPosition=new UnityEngine.Vector2(0,-230);
-            if(value&&cancel.GetComponent<UnityEngine.UI.Image>()==null){cancel.targetGraphic=cancel.gameObject.AddComponent<UnityEngine.UI.Image>();Olca.Presentation.Dungeon.UiLook.MenuButton(cancel);Text("KamuiMenuBack","モドる",choiceFont,UnityEngine.Vector2.zero,new UnityEngine.Vector2(260,55),24,cancel.transform);}
+            if(value&&cancel.GetComponent<UnityEngine.UI.Image>()==null){cancel.targetGraphic=cancel.gameObject.AddComponent<UnityEngine.UI.Image>();Olca.Presentation.Dungeon.UiLook.MenuButton(cancel);Text("KamuiMenuBack","戻る",UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/LINESeedJP-Bold")??choiceFont,UnityEngine.Vector2.zero,new UnityEngine.Vector2(260,55),24,cancel.transform);}
             cancel.transform.Find("KamuiMenuBack")?.gameObject.SetActive(value);
             status.rectTransform.anchoredPosition=new UnityEngine.Vector2(0,value?-170:-195);hint.rectTransform.anchoredPosition=new UnityEngine.Vector2(0,value?-295:-270);
         }
@@ -463,7 +468,7 @@ namespace Olca.Presentation.Management
         }
         private void SelectChoice(int index)
         {
-            if(selectedChoice!=index)choiceError=null;selectedChoice=index;HasSelection=index>=0;confirm.interactable=HasSelection&&(canConfirm?.Invoke()??false);ring.Selected=HasSelection;status.text=choiceError??(HasSelection?"センタク: "+choices[index]:"ミセンタク");
+            if(selectedChoice!=index)choiceError=null;selectedChoice=index;HasSelection=index>=0;confirm.interactable=HasSelection&&(canConfirm?.Invoke()??false);ring.Selected=HasSelection;status.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??status.font;status.text=choiceError??(HasSelection?"選択: "+choices[index]:"未選択");
             normalLabel.color=index==0?new UnityEngine.Color(.6f,1,1):UnityEngine.Color.white;if(alternateLabel!=null)alternateLabel.color=index==1?new UnityEngine.Color(.6f,1,1):UnityEngine.Color.white;
         }
         public void Tick(bool held,bool decide,UnityEngine.Vector2 direction)
@@ -479,7 +484,7 @@ namespace Olca.Presentation.Management
         public bool OpenPc(DialogManager manager,IDialogOwner current,System.Func<bool> alive,System.Func<bool> allowed,System.Action<bool> paused,Olca.Unity.UnityInputProvider.OutsidePcWheelInput input,string openLabel="Tab")
         {
             bool result=Open(manager,current,alive,allowed,paused,input.EnterHeld||input.ClickHeld,UnityEngine.Vector2.zero,openLabel,"Enter");if(!result)return false;
-            hint.text="マウス / WASD: センタク\nEnter / ヒダリクリック: カクテイ  /  "+openLabel+": トジル";
+            hint.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??hint.font;hint.text="マウス / WASD: 選択\nEnter / 左クリック: 確定  /  "+openLabel+": 閉じる";
             SelectMouse(input.Pointer,input.PointerAvailable);
             // 開く前から方向を保持していた入力も初回sampleとして表示する。以後は実イベント順だけで切り替える。
             if(input.Direction!=UnityEngine.Vector2.zero)Select(input.Direction);
@@ -588,7 +593,7 @@ namespace Olca.Presentation.Management
             if(navigation!=null){clearNavigation.onClick=new Button.ButtonClickedEvent();clearNavigation.onClick.AddListener(()=>{if(CanOperate&&epoch==token){clearNavigation.GetComponent<LiquidGlassCoordinates>().PlayConfirmation();navigation().Select(null);RefreshNavigationSelection();}});toggleNavigation.onClick=new Button.ButtonClickedEvent();toggleNavigation.onClick.AddListener(()=>{if(CanOperate&&epoch==token){toggleNavigation.GetComponent<LiquidGlassCoordinates>().PlayConfirmation();navigation().ToggleVisibility();RefreshNavigationSelection();}});RefreshNavigationSelection();}
             back.onClick=new Button.ButtonClickedEvent();back.onClick.AddListener(()=>{if(CanOperate&&epoch==token&&ReferenceEquals(context,owner))close?.Invoke();});gameObject.SetActive(true);transform.SetAsLastSibling();menu=new Olca.Unity.MenuPadScope(()=>CanOperate);if(navigation!=null)menu.NavigationResolver=FindNavigation;menu.Bind(transform,navigation==null?back.name:"Objective_"+(navigation().SelectedId??goals.FirstOrDefault()?.Id),()=>{if(CanOperate&&epoch==token)close?.Invoke();});RefreshGuide();
         }
-        private void RefreshGuide(){guide.text=GameplayPauseView.InputGuideText(Olca.Unity.UnityInputProvider.ActiveGamepadProfile,Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad)+(navigation==null?" / ポーズへ戻る":" / モクテキを エラんで アンナイ / サイキドウで カイジョ（カリ）");}
+        private void RefreshGuide(){guide.font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??guide.font;guide.text=GameplayPauseView.InputGuideText(Olca.Unity.UnityInputProvider.ActiveGamepadProfile,Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad)+(navigation==null?" / ポーズへ戻る":" / 目的を選んで案内 / 再起動で解除（仮）");}
         private void LateUpdate(){if(context!=null&&(context.IsCurrent!=true||ownerAlive?.Invoke()!=true)){Hide();return;}menu?.Tick();if(context!=null)RefreshGuide();}
         public void Hide(){epoch++;menu?.Dispose();menu=null;var prior=context;context=null;if(this!=null)gameObject.SetActive(false);prior?.NotifyHidden();}
         private void OnDisable(){epoch++;menu?.Dispose();menu=null;var prior=context;context=null;prior?.NotifyHidden();}
@@ -603,11 +608,11 @@ namespace Olca.Presentation.Management
         private bool CanOperate=>this!=null&&isActiveAndEnabled&&context?.IsCurrent==true&&!context.DialogBlocksInput&&!busy&&ownerAlive?.Invoke()==true;
         public void Initialize(Font font,Func<bool> known,Action execute,Action closed,Func<bool> alive=null,Func<OutsideTrialMapOverview[]> maps=null,Action<string> acquire=null)
         {
-            mapAcquire=acquire;mapSource=maps;mapFont=font;discovered=known;travel=execute;close=closed;ownerAlive=alive??(()=>true);var rect=(RectTransform)transform;rect.sizeDelta=new Vector2(1240,680);LiquidGlassMenu.Panel(gameObject.AddComponent<Image>());
+            font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font;mapAcquire=acquire;mapSource=maps;mapFont=font;discovered=known;travel=execute;close=closed;ownerAlive=alive??(()=>true);var rect=(RectTransform)transform;rect.sizeDelta=new Vector2(1240,680);LiquidGlassMenu.Panel(gameObject.AddComponent<Image>());
             Text Label(string name,string value,float y,int size){var go=new GameObject(name,typeof(RectTransform),typeof(Text));go.transform.SetParent(transform,false);var t=go.GetComponent<Text>();t.font=font;t.text=value;t.color=Color.white;t.fontSize=size;t.alignment=TextAnchor.MiddleCenter;t.raycastTarget=false;t.rectTransform.anchoredPosition=new Vector2(0,y);t.rectTransform.sizeDelta=new Vector2(1140,150);LiquidGlassMenu.ProtectText(t);return t;}
-            Label("FastTravelTitle","ファストトラベル / シヨウ カイフクチテン",230,36);message=Label("FastTravelMessage","",50,28);
+            Label("FastTravelTitle","ファストトラベル / 試用回復地点",230,36);message=Label("FastTravelMessage","",50,28);
             Button Make(string name,string text,float x,Action action){var go=new GameObject(name,typeof(RectTransform),typeof(Image),typeof(Button));go.transform.SetParent(transform,false);var r=(RectTransform)go.transform;r.anchoredPosition=new Vector2(x,-200);r.sizeDelta=new Vector2(480,90);var b=go.GetComponent<Button>();Olca.Presentation.Dungeon.UiLook.MenuButton(b);var t=Label(name+"Label",text,0,28);t.transform.SetParent(go.transform,false);t.rectTransform.anchoredPosition=Vector2.zero;t.rectTransform.sizeDelta=new Vector2(450,80);actions.Add(b,action);LiquidGlassMenu.Button(b);return b;}
-            confirm=Make("ConfirmOutsideFastTravel","イドウする",-280,()=>{if(discovered?.Invoke()==true&&(mapSource==null||SelectedMap?.MapId==OutsideMapRevealTrial.HomeMapId))travel?.Invoke();});Make("CancelOutsideFastTravel","戻る",280,()=>close?.Invoke());
+            confirm=Make("ConfirmOutsideFastTravel","移動する",-280,()=>{if(discovered?.Invoke()==true&&(mapSource==null||SelectedMap?.MapId==OutsideMapRevealTrial.HomeMapId))travel?.Invoke();});Make("CancelOutsideFastTravel","戻る",280,()=>close?.Invoke());
             if(mapSource!=null){
                 rect.sizeDelta=new Vector2(1380,930);var title=transform.Find("FastTravelTitle").GetComponent<Text>();title.text="全体マップ（試用）";title.rectTransform.anchoredPosition=new Vector2(0,390);title.rectTransform.sizeDelta=new Vector2(1260,70);
                 message.rectTransform.anchoredPosition=new Vector2(0,-245);message.rectTransform.sizeDelta=new Vector2(1240,110);message.fontSize=22;
@@ -621,7 +626,7 @@ namespace Olca.Presentation.Management
             }
         }
         public void Open(ManagedScreenContext owner){context=owner;if(mapSource!=null){mapData=mapSource()??Array.Empty<OutsideTrialMapOverview>();selectedMap=Math.Max(0,Array.FindIndex(mapData,m=>m.IsCurrent));RenderMap();}long epoch=++renderEpoch;foreach(var pair in actions){var action=pair.Value;pair.Key.onClick=new Button.ButtonClickedEvent();pair.Key.onClick.AddListener(()=>{if(CanOperate&&renderEpoch==epoch&&ReferenceEquals(context,owner)){pair.Key.GetComponent<LiquidGlassCoordinates>().PlayConfirmation();action();}});}gameObject.SetActive(true);transform.SetAsLastSibling();SetBusy(false,null);menu?.Dispose();menu=new Olca.Unity.MenuPadScope(()=>CanOperate);menu.Bind(transform,confirm.interactable?confirm.name:"CancelOutsideFastTravel",()=>close?.Invoke());}
-        public void SetBusy(bool value,string error){busy=value;bool known=discovered?.Invoke()==true&&(mapSource==null||SelectedMap?.MapId==OutsideMapRevealTrial.HomeMapId);confirm.interactable=known&&!busy;foreach(var button in mapChoices)button.interactable=!busy;if(acquireButton!=null){acquireButton.interactable=!busy&&SelectedMap!=null&&!SelectedMap.ItemRevealed;acquireButton.GetComponentInChildren<Text>().text=SelectedMap?.ItemRevealed==true?"マップ シュトクずみ / ゼンイキ カイジ":"シヨウ マップアイテムを ウケトル（ムリョウ）";}message.text=(error??(busy?"ホゾン・イドウチュウ":mapSource!=null&&SelectedMap?.MapId!=OutsideMapRevealTrial.HomeMapId?"このチズの イドウサキは ミトウロク / モドるで ポーズへ":known?"ヒダリの カイフクチテン（カリ）へ ムリョウで イドウ\nHP・ジョウタイ カイフク / 30マイ サイソウテン・ホゾン":"ミハッケン / カイフクチテンへ ジッサイに ホウモンしてください"));}
+        public void SetBusy(bool value,string error){busy=value;bool known=discovered?.Invoke()==true&&(mapSource==null||SelectedMap?.MapId==OutsideMapRevealTrial.HomeMapId);confirm.interactable=known&&!busy;foreach(var button in mapChoices)button.interactable=!busy;if(acquireButton!=null){acquireButton.interactable=!busy&&SelectedMap!=null&&!SelectedMap.ItemRevealed;acquireButton.GetComponentInChildren<Text>().text=SelectedMap?.ItemRevealed==true?"マップ取得済み / 全域開示":"試用マップアイテムを受け取る（無料）";}message.text=(error??(busy?"保存・移動中":mapSource!=null&&SelectedMap?.MapId!=OutsideMapRevealTrial.HomeMapId?"この地図の移動先は未登録 / 戻るでポーズへ":known?"左の回復地点（仮）へ無料で移動\nHP・状態回復 / 30枚再装填・保存":"未発見 / 回復地点へ実際に訪問してください"));}
         private Action<string> mapAcquire;private Button acquireButton;
         public void RefreshMapSnapshot(string message)
         {
@@ -635,7 +640,7 @@ namespace Olca.Presentation.Management
         private void RenderMap()
         {
             if(mapSource==null)return;for(int i=0;i<mapChoices.Count;i++){var b=mapChoices[i];b.gameObject.SetActive(i<mapData.Length);if(i<mapData.Length){b.GetComponentInChildren<Text>().text=(i==selectedMap?"> ":"")+mapData[i].Name;((RectTransform)b.transform).anchoredPosition=new Vector2(mapData.Length==1?0:i==0?-300:300,310);}}
-            var map=SelectedMap;mapRate.text=map==null?"チズ ミトウロク":"シヨウ タンサクリツ  "+(map.ExplorationPercent.HasValue?map.ExplorationPercent.Value+"%":"--%（タイショウ ミトウロク）");
+            var map=SelectedMap;mapRate.text=map==null?"チズ ミトウロク":"試用探索率  "+(map.ExplorationPercent.HasValue?map.ExplorationPercent.Value+"%":"--%（タイショウ ミトウロク）");
             RefreshMapGuide();
             if(mapGrid!=null){var old=mapGrid.gameObject;old.SetActive(false);if(Application.isPlaying)Destroy(old);else DestroyImmediate(old);}
             var root=new GameObject("MapGrid",typeof(RectTransform),typeof(Image));root.transform.SetParent(transform,false);mapGrid=root.transform;var panel=root.GetComponent<Image>();panel.color=new Color(.02f,.055f,.08f,1);panel.raycastTarget=false;var area=(RectTransform)root.transform;area.sizeDelta=new Vector2(1240,mapAcquire==null?300:240);area.anchoredPosition=new Vector2(0,mapAcquire==null?55:85);if(map==null)return;
@@ -658,7 +663,7 @@ namespace Olca.Presentation.Management
                 bool nearPlayer=player!=null&&(at-player.anchoredPosition).sqrMagnitude<42*42;bool nearRecovery=recovery!=null&&(at-recovery.anchoredPosition).sqrMagnitude<42*42;
                 if(nearPlayer||nearRecovery){var label=mark.GetComponentInChildren<Text>();mark.color=Color.clear;float offset=nearPlayer&&at.x<=player.anchoredPosition.x?-40:40;if(Mathf.Abs(at.x+offset)>580)offset=-offset;label.rectTransform.anchoredPosition=new Vector2(offset,0);label.color=new Color(1,.94f,.5f);}
             }
-            var legend=new GameObject("MapLegend",typeof(RectTransform),typeof(Text)).GetComponent<Text>();legend.transform.SetParent(root.transform,false);legend.font=mapFont;legend.fontSize=18;legend.color=new Color(.8f,.96f,1);legend.text=("P: ゲンザイチ / R: カイフク / !: アンナイ / アカルいクカク: カイジずみ\n4worldグリッド（カリ） / シヨウリツ: タカラバコ・カイフクチテンの カイホウ");legend.alignment=TextAnchor.MiddleCenter;legend.raycastTarget=false;legend.rectTransform.sizeDelta=new Vector2(1220,70);legend.rectTransform.anchoredPosition=new Vector2(0,mapAcquire==null?-185:-160);
+            var legend=new GameObject("MapLegend",typeof(RectTransform),typeof(Text)).GetComponent<Text>();legend.transform.SetParent(root.transform,false);legend.font=mapFont;legend.fontSize=18;legend.color=new Color(.8f,.96f,1);legend.text=("P: 現在地 / R: 回復 / !: 案内 / 明るい区画: 開示済み\n4worldグリッド（仮） / 試用率: 宝箱・回復地点の解放");legend.alignment=TextAnchor.MiddleCenter;legend.raycastTarget=false;legend.rectTransform.sizeDelta=new Vector2(1220,70);legend.rectTransform.anchoredPosition=new Vector2(0,mapAcquire==null?-185:-160);
         }
         public void Hide(){renderEpoch++;menu?.Dispose();menu=null;var prior=context;context=null;if(this!=null)gameObject.SetActive(false);prior?.NotifyHidden();}
         private void RefreshMapGuide(){if(mapGuide!=null)mapGuide.text=GameplayPauseView.InputGuideText(Olca.Unity.UnityInputProvider.ActiveGamepadProfile,Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad)+" / ポーズへ戻る";}

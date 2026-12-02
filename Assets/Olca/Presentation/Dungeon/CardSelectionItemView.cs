@@ -17,12 +17,13 @@ namespace Olca.Presentation.Dungeon
         [SerializeField] private Button selectButton;
 
         private Font presentationFont;
+        private bool naturalJapanese;
         private Image illustration;
         private ScrollRect descriptionScroll;
         // 呼出元が所有する本絵を借用する。miniアイコンやゲーム定義は変更しない。
-        public void ConfigurePresentation(Font font,Sprite artwork)
+        public void ConfigurePresentation(Font font,Sprite artwork,bool naturalJapanese=false)
         {
-            presentationFont=font;
+            this.naturalJapanese=naturalJapanese;presentationFont=font;
             if(font==null)return;
             foreach(var text in GetComponentsInChildren<Text>(true)){text.font=font;text.supportRichText=false;}
             var root=(RectTransform)transform;root.sizeDelta=new Vector2(360,640);
@@ -65,7 +66,7 @@ namespace Olca.Presentation.Dungeon
             UiLook.Label(cardNameText);UiLook.Label(cardCostText);UiLook.Label(cardDescText);UiLook.Label(cardRarityText);
             if (cardNameText != null)
             {
-                cardNameText.text = Olca.Presentation.CustomScreen.CustomDisplay.Katakana(Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayName(card));
+                cardNameText.text = naturalJapanese?Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayName(card):Olca.Presentation.CustomScreen.CustomDisplay.Katakana(Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayName(card));
                 var nameRect=cardNameText.rectTransform;
                 nameRect.anchorMin=new Vector2(0,nameRect.anchorMin.y);nameRect.anchorMax=new Vector2(1,nameRect.anchorMax.y);
                 nameRect.sizeDelta=new Vector2(presentationFont!=null?-48:-28,nameRect.sizeDelta.y);nameRect.anchoredPosition=new Vector2(0,nameRect.anchoredPosition.y);
@@ -75,7 +76,7 @@ namespace Olca.Presentation.Dungeon
                 cardNameText.resizeTextMaxSize=cardNameText.fontSize;
             }
             if (cardCostText != null) cardCostText.text = $"コスト: {card.Cost}";
-            if (cardDescText != null) cardDescText.text = Olca.Presentation.CustomScreen.CustomDisplay.Katakana(Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayDescription(card));
+            if (cardDescText != null) cardDescText.text = naturalJapanese?Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayDescription(card):Olca.Presentation.CustomScreen.CustomDisplay.Katakana(Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayDescription(card));
             if(descriptionScroll!=null){Canvas.ForceUpdateCanvases();LateUpdate();descriptionScroll.StopMovement();descriptionScroll.verticalNormalizedPosition=1;}
             if (cardRarityText != null) cardRarityText.text = Olca.Presentation.CustomScreen.CustomDisplay.Regulation(card.Rarity);
         }

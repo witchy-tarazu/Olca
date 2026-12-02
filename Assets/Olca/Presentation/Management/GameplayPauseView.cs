@@ -289,7 +289,7 @@ namespace Olca.Presentation.Management
             var text=Label("ExplorationResumeCountdown",parent,new Vector2(.5f,.5f),Vector2.zero,new Vector2(240,160));
             text.fontSize=96;text.color=Color.white;text.gameObject.SetActive(false);return text;
         }
-        public GameObject Reward(bool currency,out Text message,out Button receive)
+        public GameObject Reward(bool currency,out Text message,out Button receive,bool naturalJapanese=false)
         {
             var panel=Panel(currency?"CurrencyRewardPanel":"ItemRewardPanel",true);
             // 読取面の内側は背面文字を遮り、外縁には既存水鏡の透明なベベルを残す。
@@ -302,7 +302,9 @@ namespace Olca.Presentation.Management
             receive=Button(currency?"ReceiveCurrencyButton":"ReceiveItemReward","ウケトル",panel.transform,new Vector2(.5f,.5f),new Vector2(-280,-190));
             var skip=Button(currency?"SkipCurrencyButton":"SkipItemReward","スキップ",panel.transform,new Vector2(.5f,.5f),new Vector2(280,-190));
             foreach(var button in new[]{receive,skip}){((RectTransform)button.transform).sizeDelta=new Vector2(420,100);var label=button.GetComponentInChildren<Text>();label.fontSize=34;label.rectTransform.offsetMin=new Vector2(20,8);label.rectTransform.offsetMax=new Vector2(-20,-8);}
-            Button(currency?"PauseCurrencyReward":"PauseItemReward","ポーズ",panel.transform,Vector2.one,new Vector2(-120,-60));return panel;
+            Button(currency?"PauseCurrencyReward":"PauseItemReward","ポーズ",panel.transform,Vector2.one,new Vector2(-120,-60));
+            if(naturalJapanese){var font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??Font;foreach(var text in panel.GetComponentsInChildren<Text>(true))text.font=font;receive.GetComponentInChildren<Text>(true).text="受け取る";message.lineSpacing=1f;}
+            return panel;
         }
         public GameObject Checkpoint(out Text message,out Button resume,out Button retry)
         {

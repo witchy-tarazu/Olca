@@ -738,7 +738,7 @@ namespace Olca.Application.Dungeon
             var owner=outsideExploration.Context;long epoch=++outsideWheelEpoch;
             System.Func<bool> alive=()=>CustomizationUiLive&&outsideExploration?.IsOpen==true&&ReferenceEquals(outsideExploration.Context,owner);
             ConfigureOutsideWheelChoices(alive,epoch);outsideWheelInputOwner=OutsideWheelInputOwner.Hud;outsideWheelInputContext=owner;outsideWheelHeld=false;
-            outsideWheel.OpenMenu(gameSystem.Dialogs,owner,alive,()=>!IsUserPaused&&!DialogueOpen,value=>SetOutsideWheelPaused(epoch,value),"コウモクヲ タップ / クリック: カクテイ\nモドる: トジル");
+            outsideWheel.OpenMenu(gameSystem.Dialogs,owner,alive,()=>!IsUserPaused&&!DialogueOpen,value=>SetOutsideWheelPaused(epoch,value),"項目をタップ / クリック: 確定\n戻る: 閉じる");
         }
         private void OpenOutsideWheelFromPause()
         {
@@ -1571,7 +1571,8 @@ namespace Olca.Application.Dungeon
             var soundOwner=hostPanels;var router=gameplayAudio;var effect=uiEffect;
             panelFactory=new Olca.Presentation.Management.GameplayPanelFactory(pauseCanvas.transform,font,name=>{if(soundOwner.IsAlive)router?.PlayEffect(UiFeedbackSounds.ForButton(name,effect));});
             dungeonHudView?.ConfigureMissingStatusFont(font);
-            cardSelectionView?.ConfigurePresentation(font,card=>customScreenView!=null?customScreenView.GetCardIllustrationForCard(card):null);
+            dungeonHudView?.ConfigureNaturalLabels(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"));
+            cardSelectionView?.ConfigurePresentation(font,card=>customScreenView!=null?customScreenView.GetCardIllustrationForCard(card):null,true);
             gameplayChrome=panelFactory.Chrome();var chrome=gameplayChrome;var bindings=hostPanels;
             void Bind(Button button,System.Action action)=>button.onClick.AddListener(()=>{if(this!=null&&bindings.IsAlive&&!OutsideRouteBusy&&Time.frameCount!=outsideClosedFrame)action();});
             currencyBalanceText=chrome.Currency;manualSaveButton=chrome.Save;newGameButton=chrome.NewGame;cardCollectionButton=chrome.Collection;
@@ -2312,7 +2313,7 @@ namespace Olca.Application.Dungeon
         private void RegisterResourceRewardView(bool currency)
         {
             hostPanels.Register(currency?"currency":"item","resource-reward",()=>{
-                var panel=panelFactory.Reward(currency,out var text,out var receive);
+                var panel=panelFactory.Reward(currency,out var text,out var receive,true);
                 if(currency){currencyOverlay=panel;currencyRewardText=text;receiveCurrencyButton=receive;}else{itemRewardOverlay=panel;itemRewardText=text;}return panel;
             },(go,context)=>{if(!CustomizationUiLive)throw new System.OperationCanceledException();resourceRewardContexts[go]=context;go.SetActive(true);go.transform.SetAsLastSibling();},HideResourceReward);
         }
@@ -3154,8 +3155,8 @@ namespace Olca.Application.Dungeon
                     hostPanels.Show("item");
                     var item=manager.Dungeon.PendingItemReward;
                     itemRewardChoice=new UniTaskCompletionSource<bool>();var choice=itemRewardChoice;
-                    itemRewardText.text=$"アイテムホウシュウ: {item.Name}\nHPカイフク {item.Heal} / ゲンザイHP {manager.Dungeon.Player.CurrentHp}/{manager.Dungeon.Player.MaxHp}\n満タンでも受け取り時に消費します";
-                    if(pendingBattleElapsedFrames.HasValue)itemRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation);
+                    itemRewardText.text=$"アイテム報酬: {item.Name}\nHP回復 {item.Heal} / 現在HP {manager.Dungeon.Player.CurrentHp}/{manager.Dungeon.Player.MaxHp}\n満タンでも受け取り時に消費します";
+                    if(pendingBattleElapsedFrames.HasValue)itemRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation,true);
                     bool receive;
                     try{BindResourceReward(itemRewardOverlay,"SkipItemReward",choice,ct);using(ct.Register(()=>choice.TrySetCanceled(ct)))receive=await choice.Task;}
                     finally{CloseResourceReward(itemRewardOverlay,choice);if(ReferenceEquals(itemRewardChoice,choice))itemRewardChoice=null;}
@@ -3169,8 +3170,8 @@ namespace Olca.Application.Dungeon
                     hostPanels.Show("currency");
                     currencyChoice = new UniTaskCompletionSource<bool>();
                     var choice = currencyChoice;
-                    currencyRewardText.text = $"ツウカホウシュウ: {manager.Dungeon.PendingCurrencyReward}\nショジ: {manager.Dungeon.Currency}（攻略中のみ）";
-                    if(pendingBattleElapsedFrames.HasValue)currencyRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation);
+                    currencyRewardText.text = $"通貨報酬: {manager.Dungeon.PendingCurrencyReward}\n所持: {manager.Dungeon.Currency}（攻略中のみ）";
+                    if(pendingBattleElapsedFrames.HasValue)currencyRewardText.text+="\n"+CardSelectionView.FormatBattleSummary(pendingBattleElapsedFrames,pendingBattleEvaluation,true);
                     receiveCurrencyButton.interactable = manager.Dungeon.PendingCurrencyReward <= long.MaxValue - manager.Dungeon.Currency;
                     bool receive;
                     try { BindResourceReward(currencyOverlay,"SkipCurrencyButton",choice,ct);using (ct.Register(() => choice.TrySetCanceled(ct))) receive = await choice.Task; }

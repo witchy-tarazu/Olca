@@ -3930,7 +3930,7 @@ namespace Olca.Tests.Integration
             // 初手5枚でもカード報酬を提示するseedを明示し、50%抽選の偶然に依存しない。
             var c=Start(simulationSeed:0);var hud=(Olca.Presentation.Dungeon.DungeonHudView)Get(c,"dungeonHudView");var host=new UnityEngine.GameObject("BackgroundDeckCount",typeof(UnityEngine.RectTransform),typeof(UnityEngine.UI.Text));host.transform.SetParent(c.transform,false);var text=host.GetComponent<UnityEngine.UI.Text>();text.font=UnityEngine.Resources.GetBuiltinResource<UnityEngine.Font>("LegacyRuntime.ttf");var font=text.font;Set(hud,"deckCountText",text);
             Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);ToBattle(c);Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);
-            Assert.IsTrue(((CheckpointDto)Get(Model(c).Dungeon,"activeCheckpoint")).Battle.RewardOffered);var choices=Win(c);Call(c,"UpdateViews");Assert.IsFalse(host.activeSelf);Model(c).SelectCardReward(choices[0]);Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);Assert.AreSame(font,text.font);
+            Assert.IsTrue(((CheckpointDto)Get(Model(c).Dungeon,"activeCheckpoint")).Battle.RewardOffered);var choices=Win(c);Call(c,"UpdateViews");Assert.IsFalse(host.activeSelf);Model(c).SelectCardReward(choices[0]);Call(c,"UpdateViews");Assert.IsTrue(host.activeSelf);Assert.AreSame(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/LINESeedJP-Bold"),text.font);
         }
 
         private static void KeyboardButton(Olca.Application.Dungeon.DungeonBattleController controller, string name)
@@ -4650,7 +4650,7 @@ namespace Olca.Tests.Integration
             Assert.AreEqual(0, next.Dungeon.PlayerPosition); Assert.IsFalse(next.Dungeon.IsJumping); Assert.IsFalse(next.Dungeon.IsDashing);
             Assert.AreSame(next.Dungeon, Get(Get(controller, "gameFieldView"), "dungeonSystem"));
             Assert.IsTrue((bool)Get(Get(controller, "gameFieldView"), "playerPositionUpdateEnabled"));
-            StringAssert.Contains("2カイ", ((UnityEngine.UI.Text)Get(Get(controller, "dungeonHudView"), "progressText")).text);
+            StringAssert.Contains("2階", ((UnityEngine.UI.Text)Get(Get(controller, "dungeonHudView"), "progressText")).text);
             Assert.IsFalse(controller.RetryMemoryCheckpoint()); old.SelectCardReward(null); old.TickFrame(17);
             Assert.AreEqual(1, transfers); Assert.AreEqual(1, Store(controller).Read().FloorIndex);
             Tick(controller, new LogicalInput { DashButtonDown = true }); Assert.IsTrue(next.Dungeon.IsDashing);
@@ -4779,7 +4779,7 @@ namespace Olca.Tests.Integration
             var hud = (Olca.Presentation.Dungeon.DungeonHudView)Get(controller, "dungeonHudView");
             Call(controller, "RefreshDungeonHud");
             var label = (UnityEngine.UI.Text)Get(hud, "progressText");
-            Assert.IsNotNull(label); Assert.AreEqual($"1カイ  0 / {dungeon.Map.TotalCellCount:F0}", label.text);
+            Assert.IsNotNull(label); Assert.AreEqual($"1階  0 / {dungeon.Map.TotalCellCount:F0}", label.text);
             Call(controller, "RefreshDungeonHud");
             Assert.AreSame(label, Get(hud, "progressText"));
             Assert.AreEqual(1, hud.GetComponentsInChildren<UnityEngine.UI.Text>(true).Count(t => t.name == "FloorProgressText"));

@@ -24,10 +24,11 @@ namespace Olca.Presentation.Dungeon
 
         private UniTaskCompletionSource<Card> selectionTcs;
         private Font presentationFont;
+        private bool naturalJapanese;
         private System.Func<Card,Sprite> illustrationSource;
         private Image rewardHeader;
-        public void ConfigurePresentation(Font font,System.Func<Card,Sprite> artwork)
-        {presentationFont=font;illustrationSource=artwork;if(font!=null)foreach(var text in GetComponentsInChildren<Text>(true))text.font=font;}
+        public void ConfigurePresentation(Font font,System.Func<Card,Sprite> artwork,bool naturalJapanese=false)
+        {this.naturalJapanese=naturalJapanese;presentationFont=naturalJapanese?(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font):font;illustrationSource=artwork;if(presentationFont!=null)foreach(var text in GetComponentsInChildren<Text>(true))text.font=presentationFont;}
         private Button skipButton;
         private Text battleTimeText;
         private Olca.Unity.MenuPadScope rewardMenu;
@@ -49,7 +50,7 @@ namespace Olca.Presentation.Dungeon
             UiLook.Label(deckCountText);
             if(deckCountText!=null)deckCountText.color=Color.white; // 暗い背景へ直接重なる枚数表示を読める色にする。
             // Sceneに置かれた見出しも、素材・フォント・配置を保ったままカナで表示する。
-            foreach(var label in (containerRoot!=null?containerRoot:gameObject).GetComponentsInChildren<Text>(true))
+            if(!naturalJapanese)foreach(var label in (containerRoot!=null?containerRoot:gameObject).GetComponentsInChildren<Text>(true))
                 label.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(label.text);
             EnsureSkipButton();
             UpdateBattleTime(battleLogicalFrames,evaluation);
@@ -69,7 +70,7 @@ namespace Olca.Presentation.Dungeon
             {
                 if (i < choices.Count)
                 {
-                    cardItems[i].ConfigurePresentation(presentationFont,illustrationSource?.Invoke(choices[i]));
+                    cardItems[i].ConfigurePresentation(presentationFont,illustrationSource?.Invoke(choices[i]),naturalJapanese);
                     cardItems[i].Setup(choices[i]);
                     var choiceButton=cardItems[i].GetComponentInChildren<Button>(true);if(choiceButton!=null)choiceButton.name="CardRewardChoice_"+i;
                     cardItems[i].gameObject.SetActive(true);
@@ -100,25 +101,26 @@ namespace Olca.Presentation.Dungeon
         }
 
         /// <summary>描画時刻を使わず、停止を除外した60Hz論理フレームを百分の一秒へ切り捨て表示する。</summary>
-        public static string FormatBattleTime(long? frames)
+        public static string FormatBattleTime(long? frames,bool naturalJapanese=false)
         {
             if(!frames.HasValue)return string.Empty;
             if(frames.Value<0)throw new System.ArgumentOutOfRangeException(nameof(frames));
             long value=frames.Value;
-            return $"ゲキハタイム: {value/3600:D2}:{value/60%60:D2}.{value%60*100/60:D2}";
+            return (naturalJapanese?"撃破タイム: ":"ゲキハタイム: ")+$"{value/3600:D2}:{value/60%60:D2}.{value%60*100/60:D2}";
         }
-        public static string FormatBattleSummary(long? frames,Olca.Core.Logic.Battle.BattleEvaluationResult evaluation=null)
+        public static string FormatBattleSummary(long? frames,Olca.Core.Logic.Battle.BattleEvaluationResult evaluation=null,bool naturalJapanese=false)
         {
-            if(evaluation==null)return FormatBattleTime(frames);
+            if(evaluation==null)return FormatBattleTime(frames,naturalJapanese);
             string grade=evaluation.Grade==Olca.Core.Logic.Battle.BattleEvaluationGrade.Excellent?"シュウ":
                 evaluation.Grade==Olca.Core.Logic.Battle.BattleEvaluationGrade.Great?"ユウ":
                 evaluation.Grade==Olca.Core.Logic.Battle.BattleEvaluationGrade.Good?"リョウ":"カ";
-            return "ヒョウカ: "+grade+" / "+FormatBattleTime(evaluation.LogicalFrames);
+            if(naturalJapanese)grade=grade=="シュウ"?"秀":grade=="ユウ"?"優":grade=="リョウ"?"良":"可";
+            return (naturalJapanese?"評価: ":"ヒョウカ: ")+grade+" / "+FormatBattleTime(evaluation.LogicalFrames,naturalJapanese);
         }
         private void UpdateBattleTime(long? frames,Olca.Core.Logic.Battle.BattleEvaluationResult evaluation)
         {
             if(evaluation!=null)frames=evaluation.LogicalFrames;
-            string text=FormatBattleSummary(frames,evaluation);
+            string text=FormatBattleSummary(frames,evaluation,naturalJapanese);
             if(battleTimeText==null&&frames.HasValue&&deckCountText!=null)
             {
                 var go=new GameObject("BattleTimeText",typeof(RectTransform),typeof(Text));
@@ -211,7 +213,7 @@ namespace Olca.Presentation.Dungeon
 
         private void EnsureSkipButton()
         {
-            if (skipButton != null) return;
+            if (skipButton != null){skipButton.GetComponentInChildren<Text>().text=naturalJapanese?"受け取らずに進む":Olca.Presentation.CustomScreen.CustomDisplay.Katakana("受け取らずに進む");return;}
             var buttonObject = new GameObject("SkipCardReward", typeof(RectTransform), typeof(Image), typeof(Button));
             buttonObject.transform.SetParent(containerRoot != null ? containerRoot.transform : transform, false);
             var rect = (RectTransform)buttonObject.transform;
@@ -229,7 +231,7 @@ namespace Olca.Presentation.Dungeon
             label.font = deckCountText != null ? deckCountText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             label.fontSize = 28; label.alignment = TextAnchor.MiddleCenter;
             label.color = new Color(.9f, .97f, 1f); label.raycastTarget = false;
-            label.text = Olca.Presentation.CustomScreen.CustomDisplay.Katakana("受け取らずに進む"); UiLook.Button(skipButton);
+            label.text = naturalJapanese?"受け取らずに進む":Olca.Presentation.CustomScreen.CustomDisplay.Katakana("受け取らずに進む"); UiLook.Button(skipButton);
         }
 
         private async UniTask FadeAsync(
