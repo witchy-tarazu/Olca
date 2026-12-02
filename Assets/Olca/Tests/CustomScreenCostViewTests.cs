@@ -14,6 +14,64 @@ using UnityEngine.UI;
 
 namespace Olca.Tests
 {
+    public sealed class DepartureJapanese504Tests
+    {
+        [TestCase(1920)] [TestCase(1440)]
+        public void 出撃504は自然な日本語だけを限定適用し選択と無効と戻るを保つ(int width)
+        {
+            var root=new GameObject("Departure504",typeof(RectTransform));ClearReturnView view=null;
+            try{
+                ((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);view=root.AddComponent<ClearReturnView>();view.Initialize(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),null,null,null,null);
+                int chosen=-1;int closed=0;
+                view.RenderDungeonSelection(new[]{"原名：森の試用","未解放の秘密"},new[]{true,false},0,i=>chosen=i,()=>{},()=>closed++,false,null,()=>{},cleared:new[]{true,false},unlockConditions:new[]{"","最初の戦いをクリア"},descriptions:new[]{"地上で予告を避けて反撃する。","隠れた説明"},outsideExploration:()=>{});
+                var texts=root.GetComponentsInChildren<Text>();Text Find(string n)=>texts.Single(t=>t.name==n);
+                Assert.AreEqual("出撃先を選ぶ",Find("DungeonSelectionTitle").text);Assert.AreEqual("外界探索",Find("OutsideExplorationEntryLabel").text);
+                StringAssert.Contains("原名：森の試用",Find("DungeonChoice_0Label").text);StringAssert.Contains("選択中",Find("DungeonChoice_0Label").text);StringAssert.Contains("クリア済み",Find("DungeonChoice_0Label").text);
+                StringAssert.Contains("未解放",Find("DungeonChoice_1Label").text);Assert.AreEqual(1f,Find("DungeonChoice_1Label").lineSpacing);
+                var lockedText=Find("DungeonChoice_1Label");using(var glyphs=new TextGenerator()){
+                    glyphs.Populate(lockedText.text,lockedText.GetGenerationSettings(lockedText.rectTransform.rect.size));Assert.AreEqual(2,glyphs.lineCount);
+                    var boxes=new List<Rect>();var vertices=glyphs.verts;
+                    for(int v=0;v+3<vertices.Count;v+=4){var quad=vertices.Skip(v).Take(4).Select(x=>x.position).ToArray();var box=Rect.MinMaxRect(quad.Min(x=>x.x),quad.Min(x=>x.y),quad.Max(x=>x.x),quad.Max(x=>x.y));if(box.width>.01f&&box.height>.01f)boxes.Add(box);}
+                    float split=(boxes.Min(b=>b.center.y)+boxes.Max(b=>b.center.y))/2;var upper=boxes.Where(b=>b.center.y>split).ToArray();var lower=boxes.Where(b=>b.center.y<=split).ToArray();Assert.IsNotEmpty(upper);Assert.IsNotEmpty(lower);Assert.Greater(upper.Min(b=>b.yMin)-lower.Max(b=>b.yMax),.1f,"解放条件の2行の実グリフを接触させない");
+                }StringAssert.DoesNotContain("未解放の秘密",string.Join("\n",texts.Select(t=>t.text)));
+                foreach(var t in texts){Assert.AreSame(Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),t.font);foreach(char c in t.text.Where(c=>!char.IsWhiteSpace(c)))Assert.IsTrue(t.font.HasCharacter(c),t.name+":"+c);}
+                var buttons=root.GetComponentsInChildren<Button>();var first=buttons.Single(b=>b.name=="DungeonChoice_0");var locked=buttons.Single(b=>b.name=="DungeonChoice_1");
+                Assert.IsTrue(first.interactable);Assert.IsFalse(locked.interactable);Assert.AreNotEqual("Olca/UI/LiquidGlass",first.image.material.shader.name);Assert.IsNull(first.transform.Find("GlassFocusRing"));
+                first.onClick.Invoke();Assert.AreEqual(0,chosen);buttons.Single(b=>b.name=="CancelDungeonSelection").onClick.Invoke();Assert.AreEqual(1,closed);
+                Canvas.ForceUpdateCanvases();Assert.IsFalse(Olca.Presentation.Management.ReturnDialogWidgets.Overflows(Find("DungeonSelectionTitle")));
+                // 再描画時にガラスの装飾を積み重ねない。
+                view.RenderDungeonSelection(new[]{"次"},new[]{true},0,_=>{},()=>{},()=>{},false,"保存できません。再試行してください。",()=>{});
+                Assert.AreEqual(0,root.GetComponentsInChildren<Image>().Count(i=>i.name=="LiquidGlassMenuSurface"));StringAssert.Contains("保存できません",root.GetComponentsInChildren<Text>().Single(t=>t.name=="DungeonSelectionHelp").text);
+            }finally{if(view!=null)typeof(ClearReturnView).GetMethod("OnDestroy",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Object.DestroyImmediate(root);}
+        }
+        [Test] public void 出撃費用504は実確認の初期表示と残高再判定を自然な日本語で保ち取消では消費しない()
+        {
+            var root=new GameObject("DepartureFee504",typeof(RectTransform));ClearReturnView view=null;
+            try{
+                var font=Resources.Load<Font>("OlcaUI/LINESeedJP-Bold");view=root.AddComponent<ClearReturnView>();view.Initialize(font,null,null,null,null);
+                view.RenderDungeonSelection(new[]{"試験の森"},new[]{true},0,_=>{},()=>{},()=>{},false,null,()=>{});
+                var inventory=new OutsideInventoryData{Currency=5};var terms=new DepartureTermsData{DungeonId="fee-japanese",DefinitionKey="display-only",Cost=new DepartureCostData{Currency=1},ReturnSettings=new ClearReturnSettings()};var key=terms.Key();int accepted=0,cancelled=0;
+                Assert.IsTrue(view.ConfirmDepartureCost(terms,"試験の森",()=>inventory,_=>accepted++,()=>cancelled++,()=>{}));
+                var dialog=root.GetComponentInChildren<Olca.Presentation.Management.ConfirmationDialog>(true);Assert.IsNotNull(dialog);
+                var status=dialog.GetComponentsInChildren<Text>(true).Single(t=>t.name=="DepartureCostStatus");Assert.AreSame(font,status.font);Assert.AreEqual("出撃時には消費しません",status.text);
+                inventory.Currency=0;Assert.IsFalse(dialog.CanConfirm());Assert.AreEqual("費用が不足しています: 通貨 1（所持 0）",status.text);
+                inventory.Currency=5;Assert.IsTrue(dialog.CanConfirm());Assert.AreEqual("出撃時には消費しません",status.text);
+                dialog.CancelButton.onClick.Invoke();Assert.AreEqual(0,accepted);Assert.AreEqual(1,cancelled);Assert.AreEqual(5,inventory.Currency);Assert.AreEqual(key,terms.Key());
+            }finally{if(view!=null)typeof(ClearReturnView).GetMethod("OnDestroy",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Object.DestroyImmediate(root);}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void 確認504の自然日本語は明示指定だけに適用し既存の見た目を保つ(bool natural)
+        {
+            var root=new GameObject("Confirm504",typeof(RectTransform));
+            try{
+                var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(root.transform,Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"),new Olca.Presentation.Management.ConfirmationContent{NaturalJapanese=natural,Title="出撃費用の確認",Subject="森の正式名",Message="クリア時の費用: 通貨 0 / アイテムなし\n\nクリア時に報酬とまとめて保存します。\n敗北・撤退では消費しません。",Status="通貨が不足しています。",ConfirmEnabled=false,ConfirmLabel="この費用で出撃",CancelLabel="戻る"});
+                var texts=dialog.GetComponentsInChildren<Text>(true);var title=texts.Single(t=>t.name=="ConfirmationTitle");Assert.AreEqual(natural?"出撃費用の確認":CustomDisplay.Katakana("出撃費用の確認"),title.text);
+                if(natural)Assert.IsFalse(Olca.Presentation.Management.ReturnDialogWidgets.Overflows(texts.Single(t=>t.name=="ConfirmationMessage")));
+                Assert.IsFalse(dialog.ConfirmButton.interactable);Assert.IsTrue(dialog.CancelButton.interactable);Assert.AreNotEqual("Olca/UI/LiquidGlass",dialog.ConfirmButton.image.material.shader.name);
+                var widgets=new Olca.Presentation.Management.ReturnDialogWidgets(root.transform,title.font,natural);var status=widgets.Text("Dynamic","通貨が不足しています。",0,0,800,80,25);Assert.AreEqual(natural?"通貨が不足しています。":CustomDisplay.Katakana("通貨が不足しています。"),status.text);
+            }finally{Object.DestroyImmediate(root);}
+        }
+    }
     public sealed class BarrierImpact449Tests
     {
         private Olca.Unity.GeneratedSpriteAssets.Lease fixtureAssets;
@@ -269,7 +327,7 @@ namespace Olca.Tests
         {
             var root=new GameObject("PrepareEntrance",typeof(RectTransform));try{((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var view=root.AddComponent<ClearReturnView>();view.Initialize(Resources.Load<Font>("OlcaUI/MenuText"),null,null,null,null);int opened=0;
                 void Draw(){view.RenderDungeonSelection(new[]{"イキサキ"},new[]{true},0,_=>{},()=>{},()=>{},false,null,()=>{},departureDeck:ClearReturnView.FormatDepartureDeckDisplay("スターター",20),prepareDepartureDeck:()=>opened++,departureDeckEditable:editable);}
-                Draw();var button=root.GetComponentsInChildren<Button>().Single(b=>b.name=="PrepareDungeonDeck");Assert.AreEqual(editable,button.interactable);StringAssert.Contains(editable?"20マイ":"キカンゴ",button.GetComponentInChildren<Text>().text);button.onClick.Invoke();Assert.AreEqual(editable?1:0,opened);var old=button.onClick;Draw();old.Invoke();Assert.AreEqual(editable?1:0,opened);
+                Draw();var button=root.GetComponentsInChildren<Button>().Single(b=>b.name=="PrepareDungeonDeck");Assert.AreEqual(editable,button.interactable);StringAssert.Contains(editable?"20枚":"帰還後",button.GetComponentInChildren<Text>().text);button.onClick.Invoke();Assert.AreEqual(editable?1:0,opened);var old=button.onClick;Draw();old.Invoke();Assert.AreEqual(editable?1:0,opened);
                 var help=root.GetComponentsInChildren<Text>().Single(x=>x.name=="DungeonSelectionHelp");Assert.LessOrEqual(help.rectTransform.anchoredPosition.x+help.rectTransform.rect.width/2,((RectTransform)root.GetComponentsInChildren<Button>().Single(b=>b.name=="PrepareDungeonDeck").transform).anchoredPosition.x-170);
             }finally{Object.DestroyImmediate(root);}
         }
@@ -287,16 +345,16 @@ namespace Olca.Tests
                 ((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);var v=root.AddComponent<ClearReturnView>();v.Initialize(Resources.Load<Font>("OlcaUI/MenuText"),null,null,null,null);int starts=0,backs=0;
                 string deck=ClearReturnView.FormatDepartureDeckDisplay("スターター",20);var names=Enumerable.Range(0,count).Select(i=>"イキサキ"+i).ToArray();
                 v.RenderDungeonSelection(names,Enumerable.Repeat(true,count).ToArray(),0,_=>{},()=>starts++,()=>backs++,false,null,()=>{},styleName:"キホン",descriptions:Enumerable.Repeat("テキゾクセイとチケイ",count).ToArray(),departureDeck:deck);
-                var all=root.GetComponentsInChildren<Text>();var summary=all.Single(x=>x.name=="OutsideDepartureDeck");var guide=all.Single(x=>x.name=="OutsideDepartureGuide");StringAssert.Contains("スターター / 20マイ",summary.text);StringAssert.Contains("30マイとはベツ",summary.text);bool pad=Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad;StringAssert.Contains(pad?Olca.Unity.UnityInputProvider.GamepadBindingLabel(Olca.Unity.UnityInputProvider.ActiveGamepadProfile.Bindings[("gamepad","menu","Decide")]):"Enter",guide.text);StringAssert.Contains(pad?Olca.Unity.UnityInputProvider.GamepadBindingLabel(Olca.Unity.UnityInputProvider.ActiveGamepadProfile.Bindings[("gamepad","menu","Cancel")]):"Esc",guide.text);Assert.Greater(summary.color.r,.8f);Assert.Greater(guide.color.r,.8f);
-                var button=root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection");StringAssert.Contains("ヒヨウ",button.GetComponentInChildren<Text>().text);Assert.IsTrue(button.interactable);
+                var all=root.GetComponentsInChildren<Text>();var summary=all.Single(x=>x.name=="OutsideDepartureDeck");var guide=all.Single(x=>x.name=="OutsideDepartureGuide");StringAssert.Contains("スターター / 20枚",summary.text);StringAssert.Contains("30枚とは別",summary.text);bool pad=Olca.Unity.InputGuideActivity.Current==Olca.Unity.InputGuideDevice.Gamepad;StringAssert.Contains(pad?Olca.Unity.UnityInputProvider.GamepadBindingLabel(Olca.Unity.UnityInputProvider.ActiveGamepadProfile.Bindings[("gamepad","menu","Decide")]):"Enter",guide.text);StringAssert.Contains(pad?Olca.Unity.UnityInputProvider.GamepadBindingLabel(Olca.Unity.UnityInputProvider.ActiveGamepadProfile.Bindings[("gamepad","menu","Cancel")]):"Esc",guide.text);Assert.Greater(summary.color.r,.8f);Assert.Greater(guide.color.r,.8f);
+                var button=root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection");StringAssert.Contains("費用",button.GetComponentInChildren<Text>().text);Assert.IsTrue(button.interactable);
                 foreach(var label in new[]{summary,guide}){using(var g=new TextGenerator()){g.Populate(label.text,label.GetGenerationSettings(label.rectTransform.rect.size));Assert.GreaterOrEqual(g.characterCountVisible,label.text.Length,label.name);}}
                 Assert.Greater(summary.rectTransform.anchoredPosition.y-35,guide.rectTransform.anchoredPosition.y+20);Assert.Greater(guide.rectTransform.anchoredPosition.y-20,((RectTransform)button.transform).anchoredPosition.y+37.5f);
                 button.onClick.Invoke();root.GetComponentsInChildren<Button>().Single(x=>x.name=="CancelDungeonSelection").onClick.Invoke();Assert.AreEqual(1,starts);Assert.AreEqual(1,backs);
-                v.RenderDungeonSelection(names,Enumerable.Repeat(true,count).ToArray(),0,_=>{},()=>{},()=>{},false,null,()=>{});Assert.IsFalse(root.GetComponentsInChildren<Text>().Any(x=>x.name=="OutsideDepartureDeck"||x.name=="OutsideDepartureGuide"));StringAssert.Contains("シュツゲキ",root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").GetComponentInChildren<Text>().text);
+                v.RenderDungeonSelection(names,Enumerable.Repeat(true,count).ToArray(),0,_=>{},()=>{},()=>{},false,null,()=>{});Assert.IsFalse(root.GetComponentsInChildren<Text>().Any(x=>x.name=="OutsideDepartureDeck"||x.name=="OutsideDepartureGuide"));StringAssert.Contains("出撃",root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").GetComponentInChildren<Text>().text);
             }finally{Object.DestroyImmediate(root);}
         }
         [TestCase(6)][TestCase(20)][TestCase(30)] public void 攻略デッキ表示は実枚数を20枚へ偽装しない(int count)
-        {string s=ClearReturnView.FormatDepartureDeckDisplay("なまえ",count,"定義が未解決です");StringAssert.Contains("なまえ / "+count+"マイ",s);StringAssert.Contains("シヨウフカ",s);}
+        {string s=ClearReturnView.FormatDepartureDeckDisplay("なまえ",count,"定義が未解決です");StringAssert.Contains("なまえ / "+count+"枚",s);StringAssert.Contains("使用不可",s);}
 
         [TestCase(false)][TestCase(true)] public void 費用結果表示は保存失敗の未確定と既存単独表示を区別する(bool blocked)
         {
@@ -665,7 +723,7 @@ namespace Olca.Tests
                 string prefix=mode==0?"Dungeon":mode==1?"Style":"Exchange";
                 for(int repeat=0;repeat<2;repeat++){
                     Render();foreach(var button in host.GetComponentsInChildren<Button>())RequireInside(viewport,(RectTransform)button.transform);RequireSeparateButtons(host);
-                    string titleName=mode==0?"DungeonSelectionTitle":mode==1?"StyleSelectionTitle":"ExchangeTitle";var title=host.GetComponentsInChildren<Text>().Single(t=>t.name==titleName);RequireInside(viewport,title.rectTransform);Assert.AreSame(font,title.font);if(width==1920)Assert.AreEqual(Vector3.one,host.transform.GetChild(0).localScale);
+                    string titleName=mode==0?"DungeonSelectionTitle":mode==1?"StyleSelectionTitle":"ExchangeTitle";var title=host.GetComponentsInChildren<Text>().Single(t=>t.name==titleName);RequireInside(viewport,title.rectTransform);Assert.AreSame(mode==0?Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"):font,title.font);if(width==1920)Assert.AreEqual(Vector3.one,host.transform.GetChild(0).localScale);
                     string cancelName=mode==0?"CancelDungeonSelection":mode==1?"CancelStyleSelection":"CancelTokenExchange";var cancel=host.GetComponentsInChildren<Button>().Single(t=>t.name==cancelName);Assert.AreEqual(!blocked,cancel.interactable);
                     if(!blocked){var choose=host.GetComponentsInChildren<Button>().Single(t=>t.name==(mode==2?"ExchangeOffer_offer1":prefix+"Choice_1"));choose.onClick.Invoke();cancel.onClick.Invoke();host.GetComponentsInChildren<Button>().Single(t=>t.name=="Next"+prefix+"Page").onClick.Invoke();Assert.IsTrue(host.GetComponentsInChildren<Button>().Any(t=>t.name==(mode==2?"ExchangeOffer_offer6":prefix+"Choice_6")));if(mode==2)Assert.AreEqual("2/2",host.GetComponentsInChildren<Text>().Single(t=>t.name=="ExchangePage").text);host.GetComponentsInChildren<Button>().Single(t=>t.name=="Previous"+prefix+"Page").onClick.Invoke();}
                     if(mode==2){var counter=host.GetComponentsInChildren<Text>().Single(t=>t.name=="ExchangePage");Assert.AreEqual("1/2",counter.text);RequireInside(viewport,counter.rectTransform);Assert.IsFalse(counter.raycastTarget);}
@@ -677,7 +735,7 @@ namespace Olca.Tests
         [TestCase(1920f,1080f,0)] [TestCase(1662.77f,1247.08f,0)] [TestCase(2199.64f,942.70f,0)]
         [TestCase(1920f,1080f,1)] [TestCase(1662.77f,1247.08f,1)] [TestCase(2199.64f,942.70f,1)]
         [TestCase(1920f,1080f,2)] [TestCase(1662.77f,1247.08f,2)] [TestCase(2199.64f,942.70f,2)]
-        public void 長い一覧名はJikiTouraiで全文を保ち枠内余白と元の入力領域を維持する(float width,float height,int mode)
+        public void 長い一覧名は画面の指定フォントで全文を保ち枠内余白と元の入力領域を維持する(float width,float height,int mode)
         {
             var root=new GameObject("LongChoiceCanvas",typeof(RectTransform),typeof(Canvas));root.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;
             var viewport=(RectTransform)root.transform;viewport.sizeDelta=new Vector2(width,height);
@@ -690,7 +748,7 @@ namespace Olca.Tests
                 else view.RenderTokenExchange(new ClearReturnProfile{Tokens=100,ExchangeStock=new ExchangeStockData{Offers=new[]{new ExchangeOfferData{Id="long",CardId="fixture",Name=name,Level=ExceedLevel.Lv1,Price=3,OverflowTokens=1,Limit=ExchangeLimit.Unlimited}}}},null,false,null,_=>chosen=0,()=>{},()=>{},()=>{},()=>{});
                 Canvas.ForceUpdateCanvases();var button=host.GetComponentsInChildren<Button>().First(b=>b.name.StartsWith(mode==0?"DungeonChoice_":mode==1?"StyleChoice_":"ExchangeOffer_"));var label=button.GetComponentInChildren<Text>();var rect=(RectTransform)button.transform;
                 Assert.AreEqual(mode==2?1730:1450,rect.rect.width);Assert.AreEqual(mode==2?76:78,rect.rect.height);RequireInside(viewport,rect);RequireInside(rect,label.rectTransform);
-                Assert.Less(label.rectTransform.rect.width,rect.rect.width);Assert.Less(label.rectTransform.rect.height,rect.rect.height);Assert.AreSame(font,label.font);Assert.IsFalse(label.raycastTarget);
+                Assert.Less(label.rectTransform.rect.width,rect.rect.width);Assert.Less(label.rectTransform.rect.height,rect.rect.height);Assert.AreSame(mode==0?Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"):font,label.font);Assert.IsFalse(label.raycastTarget);
                 if(mode==2){StringAssert.Contains(name.Substring(0,36)+"…",label.text);StringAssert.EndsWith("★",label.text);}else StringAssert.Contains(name,label.text);Assert.AreEqual(label.text.Length,label.cachedTextGenerator.characterCountVisible,"内側余白で表示文字を欠落させない");
                 button.onClick.Invoke();Assert.GreaterOrEqual(chosen,0);RequireSeparateButtons(host);
                 if(mode==2){
@@ -719,7 +777,7 @@ namespace Olca.Tests
                 var trigger=host.GetComponentsInChildren<Button>().Single(b=>b.name==name);RequireInside(viewport,(RectTransform)trigger.transform);Assert.IsTrue(trigger.interactable);
                 if(mode>=4)Assert.IsFalse(trigger.transform.parent.GetComponent<Button>().interactable);
                 var staleOpen=trigger.onClick;trigger.onClick.Invoke();Assert.IsTrue(view.HasMenuModal);Assert.AreEqual(0,calls);
-                var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();Assert.AreSame(font,body.font);Assert.IsFalse(body.supportRichText);Assert.IsNull(body.GetComponent<CardAttackPropertyIcons>());
+                var scroll=host.GetComponentInChildren<ScrollRect>();var body=scroll.content.GetComponent<Text>();Assert.AreSame(mode==0||mode==1||mode==4?Resources.Load<Font>("OlcaUI/LINESeedJP-Bold"):font,body.font);Assert.IsFalse(body.supportRichText);Assert.IsNull(body.GetComponent<CardAttackPropertyIcons>());
                 StringAssert.Contains(mode>=1&&mode<=3?"サイゴのエラー":"サイゴのジョウケン",body.text);
                 viewport.sizeDelta=new Vector2(width,height);typeof(ClearReturnView).GetMethod("LateUpdate",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Canvas.ForceUpdateCanvases();Assert.GreaterOrEqual(scroll.content.rect.height,body.preferredHeight);
                 if(mode>=1&&mode<=3)Assert.Greater(scroll.content.rect.height,scroll.viewport.rect.height);
@@ -1143,7 +1201,7 @@ namespace Olca.Tests
 
         [Test] public void 出撃先表示は出撃と行き先確定を区別し未解放と空一覧を漏らさない()
         {
-            var root=new GameObject("DepartureHierarchy",typeof(RectTransform));try{var v=root.AddComponent<ClearReturnView>();v.Initialize(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),_=>{},()=>{},()=>{},()=>{});int calls=0;void Render(bool launch,int selected){v.RenderDungeonSelection(new[]{"テスト","secret"},new[]{true,false},selected,_=>{},()=>calls++,()=>{},false,null,()=>{},styleName:"キホン",descriptions:new[]{"テキのジョウホウ","secret-info"},startImmediately:launch);}Render(true,0);StringAssert.Contains("シュツゲキ",root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").GetComponentInChildren<Text>().text);StringAssert.Contains("テキのジョウホウ",root.GetComponentsInChildren<Text>().Single(x=>x.name=="DungeonPreviewInformation").text);Render(false,1);StringAssert.Contains("イきサキをカクテイ",root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").GetComponentInChildren<Text>().text);var all=string.Join("\n",root.GetComponentsInChildren<Text>().Select(x=>x.text));StringAssert.DoesNotContain("secret",all);Assert.IsFalse(all.Any(c=>c>='\u4e00'&&c<='\u9fff'));Assert.IsFalse(root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").interactable);Assert.AreEqual(0,calls);v.RenderDungeonSelection(new string[0],new bool[0],-1,_=>{},()=>calls++,()=>{},false,null,()=>{});Assert.IsTrue(root.GetComponentsInChildren<Text>().Any(x=>x.name=="NoDepartureDungeons"));Assert.IsFalse(root.GetComponentsInChildren<Text>().Any(t=>t.text.Any(c=>c>='\u4e00'&&c<='\u9fff')));Assert.IsFalse(root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").interactable);Assert.AreEqual(0,calls);
+            var root=new GameObject("DepartureHierarchy",typeof(RectTransform));try{var v=root.AddComponent<ClearReturnView>();v.Initialize(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),_=>{},()=>{},()=>{},()=>{});int calls=0;void Render(bool launch,int selected){v.RenderDungeonSelection(new[]{"テスト","secret"},new[]{true,false},selected,_=>{},()=>calls++,()=>{},false,null,()=>{},styleName:"キホン",descriptions:new[]{"テキのジョウホウ","secret-info"},startImmediately:launch);}Render(true,0);StringAssert.Contains("出撃",root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").GetComponentInChildren<Text>().text);StringAssert.Contains("テキのジョウホウ",root.GetComponentsInChildren<Text>().Single(x=>x.name=="DungeonPreviewInformation").text);Render(false,1);StringAssert.Contains("行き先を確定",root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").GetComponentInChildren<Text>().text);var all=string.Join("\n",root.GetComponentsInChildren<Text>().Select(x=>x.text));StringAssert.DoesNotContain("secret",all);StringAssert.Contains("未解放",all);Assert.IsFalse(root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").interactable);Assert.AreEqual(0,calls);v.RenderDungeonSelection(new string[0],new bool[0],-1,_=>{},()=>calls++,()=>{},false,null,()=>{});Assert.IsTrue(root.GetComponentsInChildren<Text>().Any(x=>x.name=="NoDepartureDungeons"));StringAssert.Contains("登録された行き先はありません。",root.GetComponentsInChildren<Text>().Single(t=>t.name=="NoDepartureDungeons").text);Assert.IsFalse(root.GetComponentsInChildren<Button>().Single(x=>x.name=="ConfirmDungeonSelection").interactable);Assert.AreEqual(0,calls);
             }finally{Object.DestroyImmediate(root);}
         }
         [Test] public void 行き先が一画面なら重複見出しや無効ページ操作を増やさず必要情報を保つ()
@@ -1667,7 +1725,7 @@ namespace Olca.Tests
                 var names=Enumerable.Range(0,7).Select(i=>"secret-name-"+i).ToArray();var unlocked=new[]{true,false,false,false,false,false,false};var cleared=new[]{true,false,false,false,false,false,false};
                 var conditions=Enumerable.Repeat("ヒトツマエノダンジョンヲクリア",7).ToArray();var descriptions=Enumerable.Range(0,7).Select(i=>"secret-info-"+i).ToArray();
                 view.RenderDungeonSelection(names,unlocked,0,_=>{},()=>{},()=>{},false,null,()=>{},cleared:cleared,unlockConditions:conditions,descriptions:descriptions);
-                var first=root.GetComponentsInChildren<Button>().Single(b=>b.name=="DungeonChoice_0");Canvas.ForceUpdateCanvases();StringAssert.Contains("クリアズみ",first.GetComponentInChildren<Text>().text);
+                var first=root.GetComponentsInChildren<Button>().Single(b=>b.name=="DungeonChoice_0");Canvas.ForceUpdateCanvases();StringAssert.Contains("クリア済み",first.GetComponentInChildren<Text>().text);
                 var locked=root.GetComponentsInChildren<Button>().Single(b=>b.name=="DungeonChoice_1");Assert.IsFalse(locked.interactable);StringAssert.Contains("？？？",locked.GetComponentInChildren<Text>().text);StringAssert.DoesNotContain(names[1],locked.GetComponentInChildren<Text>().text);
                 root.GetComponentsInChildren<Button>().Single(b=>b.name=="NextDungeonPage").onClick.Invoke();
                 var all=string.Join("\n",root.GetComponentsInChildren<Text>().Select(t=>t.text));StringAssert.DoesNotContain(names[5],all);StringAssert.DoesNotContain(names[6],all);StringAssert.Contains(conditions[6],all);

@@ -3507,11 +3507,11 @@ namespace Olca.Tests.Integration
             var c=StartSelection();long revision=c.PersistentProgress.Revision;
             var first=SelectionButton(c,"DungeonChoice_0").GetComponentInChildren<UnityEngine.UI.Text>().text;
             var locked=SelectionButton(c,"DungeonChoice_1").GetComponentInChildren<UnityEngine.UI.Text>().text;
-            StringAssert.Contains("ミクリア",first);StringAssert.Contains("？？？",locked);StringAssert.DoesNotContain("selection-b",locked);StringAssert.Contains("ヒトつマエのダンジョンをクリア",locked);
+            StringAssert.Contains("未クリア",first);StringAssert.Contains("？？？",locked);StringAssert.DoesNotContain("selection-b",locked);StringAssert.Contains("一つ前のダンジョンをクリア",locked);
             var help=((UnityEngine.GameObject)Get(c,"pauseCanvas")).GetComponentsInChildren<UnityEngine.UI.Text>(false).Single(t=>t.name=="DungeonSelectionHelp").text;
-            StringAssert.Contains("ツウジョウジョウタイ / ムゾクセイ（カムイなし）",help);
+            StringAssert.Contains("通常状態 / 無属性（カムイなし）",help);
             var preview=((UnityEngine.GameObject)Get(c,"pauseCanvas")).GetComponentsInChildren<UnityEngine.UI.Text>(false).Single(t=>t.name=="DungeonPreviewInformation");
-            Assert.IsTrue(preview.gameObject.activeInHierarchy);StringAssert.Contains("テキゾクセイ: ムゾクセイ",preview.text);StringAssert.Contains("チケイ: ノーマル",preview.text);
+            Assert.IsTrue(preview.gameObject.activeInHierarchy);StringAssert.Contains("敵属性: ムゾクセイ",preview.text);StringAssert.Contains("地形: ノーマル",preview.text);
             KeyboardButton(c,"DungeonChoice_1");Assert.AreEqual(0,Get(c,"selectedDungeon"));Assert.AreEqual(revision,c.PersistentProgress.Revision);Assert.IsNull(c.PersistentProgress.NextDeparture);
         }
         [Test]
@@ -3519,12 +3519,12 @@ namespace Olca.Tests.Integration
         {
             var c=StartSelection(true);
             Assert.IsTrue(SelectionButton(c,"DungeonChoice_2").interactable);
-            StringAssert.Contains("ミクリア",SelectionButton(c,"DungeonChoice_2").GetComponentInChildren<UnityEngine.UI.Text>().text);Assert.IsEmpty(c.PersistentProgress.ClearedDungeons);
+            StringAssert.Contains("未クリア",SelectionButton(c,"DungeonChoice_2").GetComponentInChildren<UnityEngine.UI.Text>().text);Assert.IsEmpty(c.PersistentProgress.ClearedDungeons);
             var profile=c.PersistentProgress;long revision=profile.Revision;profile.ClearedDungeons=new[]{"selection-a"};profile.Revision++;profile.CommitId=System.Guid.NewGuid().ToString("N");
             Assert.IsTrue(((Olca.Unity.ClearReturnFileStore)Get(c,"clearReturnStore")).TryWrite(revision,profile,out var error),error);
             c=StartSelection();
-            StringAssert.Contains("クリアズみ",SelectionButton(c,"DungeonChoice_0").GetComponentInChildren<UnityEngine.UI.Text>().text);
-            StringAssert.Contains("ミクリア",SelectionButton(c,"DungeonChoice_1").GetComponentInChildren<UnityEngine.UI.Text>().text);
+            StringAssert.Contains("クリア済み",SelectionButton(c,"DungeonChoice_0").GetComponentInChildren<UnityEngine.UI.Text>().text);
+            StringAssert.Contains("未クリア",SelectionButton(c,"DungeonChoice_1").GetComponentInChildren<UnityEngine.UI.Text>().text);
             StringAssert.Contains("？？？",SelectionButton(c,"DungeonChoice_2").GetComponentInChildren<UnityEngine.UI.Text>().text);
             CollectionAssert.AreEqual(new[]{"selection-a"},c.PersistentProgress.ClearedDungeons);
         }

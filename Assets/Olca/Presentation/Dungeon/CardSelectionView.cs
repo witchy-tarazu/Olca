@@ -277,6 +277,9 @@ namespace Olca.Presentation.Dungeon
         private void BeginRender(){outsideDepartureGuide=null;explorationOperationGuide=null;explorationGuidePending=false;explorationEditingState=null;shopGuide=null;if(ensureManagedVisible!=null&&ManagementContext?.IsCurrent!=true){ensureManagedVisible();if(ManagementContext?.IsCurrent!=true)throw new InvalidOperationException("帰還画面の管理contextがありません");}StopMenu();}
         private bool CanOperateView=>this!=null&&gameObject.activeInHierarchy&&(ensureManagedVisible==null||ManagementContext?.IsCurrent==true&&!ManagementContext.DialogBlocksInput);
         private Font font;
+        // Homeの出撃導線だけを移行する。バトル中Customや他の帰還画面は既存表示を保つ。
+        private bool NaturalDepartureMenu => content!=null&&content.name=="DungeonSelectionContents";
+        private Font DepartureMenuFont => Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font;
         private Action<int> toggle;
         private Action confirm, finish, retry, depart, closeCollection, editOwnedDeparture, savedDeckMenu, selectDungeon, selectStyle, openExchange;
         private int savedDeckPage;
@@ -435,7 +438,7 @@ namespace Olca.Presentation.Dungeon
             activeDialog=null;return false;
         }
         public static string FormatDepartureDeckDisplay(string name,int count,string error=null)
-        {return "コウリャクヨウ デッキ（タンサクヨウ30マイとはベツ）\n"+name+" / "+count+"マイ"+(error==null?"":" / シヨウフカ: "+error);}
+        {return "攻略用デッキ（探索用30枚とは別）\n"+name+" / "+count+"枚"+(error==null?"":" / 使用不可: "+error);}
         private void RefreshOutsideDepartureGuide()
         {
             if(outsideDepartureGuide==null&&outsideCostGuide==null)return;
@@ -448,12 +451,12 @@ namespace Olca.Presentation.Dungeon
         public bool ConfirmDepartureCost(DepartureTermsData terms,string dungeonName,Func<OutsideInventoryData> inventory,Action<DepartureTermsData> accept,Action cancel,Action ended,string departureDeck=null)
         {
             if(HasMenuModal||!CanOperateView)return false;var frozen=terms.Copy();frozen.Validate();var parent=content;var captured=ManagementContext;bool enough=frozen.Cost.CanAfford(inventory(),out var shortage);
-            var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="DepartureCostDialog",Title="出撃費用の確認",Subject=dungeonName+(departureDeck==null?"":"\n"+departureDeck),StatusName="DepartureCostStatus",Status=shortage??"出撃時には消費しません",Message=FormatDepartureCost(frozen.Cost)+"\n\nクリア時に報酬とまとめて保存します。\n敗北・撤退では消費しません。",ConfirmName="ConfirmDepartureCost",ConfirmLabel="この費用で出撃",CancelName="CancelDepartureCost",CancelLabel="戻る",ConfirmEnabled=enough});
+            var dialog=Olca.Presentation.Management.ConfirmationDialog.Create(transform,font,new Olca.Presentation.Management.ConfirmationContent{RootName="DepartureCostDialog",NaturalJapanese=true,Title="出撃費用の確認",Subject=dungeonName+(departureDeck==null?"":"\n"+departureDeck),StatusName="DepartureCostStatus",Status=shortage??"出撃時には消費しません",Message=FormatDepartureCost(frozen.Cost)+"\n\nクリア時に報酬とまとめて保存します。\n敗北・撤退では消費しません。",ConfirmName="ConfirmDepartureCost",ConfirmLabel="この費用で出撃",CancelName="CancelDepartureCost",CancelLabel="戻る",ConfirmEnabled=enough});
             if(departureDeck!=null){
-                var body=dialog.transform.Find("ConfirmationContents");var message=body.Find("ConfirmationMessage").GetComponent<Text>();message.fontSize=24;message.rectTransform.sizeDelta=new Vector2(1700,120);
-                outsideCostDialog=dialog;outsideCostGuide=new Olca.Presentation.Management.ReturnDialogWidgets(body,font).Text("OutsideDepartureCostGuide","",0,-210,1700,40,20);outsideCostGuide.color=new Color(.88f,.97f,1f);RefreshOutsideDepartureGuide();
+                var body=dialog.transform.Find("ConfirmationContents");var message=body.Find("ConfirmationMessage").GetComponent<Text>();message.fontSize=24;message.rectTransform.sizeDelta=new Vector2(1700,170);
+                outsideCostDialog=dialog;outsideCostGuide=new Olca.Presentation.Management.ReturnDialogWidgets(body,DepartureMenuFont,true).Text("OutsideDepartureCostGuide","",0,-210,1700,40,20);outsideCostGuide.color=new Color(.88f,.97f,1f);RefreshOutsideDepartureGuide();
             }
-            dialog.CanConfirm=()=>{if(!SameDialogParent(parent,captured))return false;bool ok=frozen.Cost.CanAfford(inventory(),out var error);var label=dialog.GetComponentsInChildren<Text>(true).FirstOrDefault(v=>v.name=="DepartureCostStatus");if(label!=null)label.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(error??"出撃時には消費しません");return ok;};
+            dialog.CanConfirm=()=>{if(!SameDialogParent(parent,captured))return false;bool ok=frozen.Cost.CanAfford(inventory(),out var error);var label=dialog.GetComponentsInChildren<Text>(true).FirstOrDefault(v=>v.name=="DepartureCostStatus");if(label!=null)label.text=error??"出撃時には消費しません";return ok;};
             dialog.Terminated+=()=>ended?.Invoke();dialog.Completed+=accepted=>{if(!SameDialogParent(parent,captured))return;if(accepted)accept?.Invoke(frozen.Copy());else{cancel?.Invoke();FocusCurrentContent("ConfirmDungeonSelection");}};
             return StartDialog(dialog,parent,true);
         }
@@ -475,7 +478,7 @@ namespace Olca.Presentation.Dungeon
         private void OpenReadonlyText(string titleText,string value,string returnFocus,Card card=null)
         {
             if(content==null||HasMenuModal||!CanOperateView)return;var parent=content;var captured=ManagementContext;var back=menuBackSource;
-            var dialog=Olca.Presentation.Management.ReadOnlyDetailsDialog.Create(transform,font,titleText,value,parent.name=="CardCollectionContents"||parent.name=="RecipeResultDetails",card);
+            var dialog=Olca.Presentation.Management.ReadOnlyDetailsDialog.Create(transform,font,titleText,value,parent.name=="CardCollectionContents"||parent.name=="RecipeResultDetails",card,NaturalDepartureMenu);
             dialog.Closed+=()=>{if(!SameDialogParent(parent,captured))return;SetMenu(parent.transform,back,returnFocus,true);FocusCurrentContent(returnFocus);};StartDialog(dialog,parent,false);
         }
         private void CollectionContent(string name)
@@ -677,7 +680,7 @@ namespace Olca.Presentation.Dungeon
         private Button TextDetailsButton(string name,string value,string title,float x,float y,float width,float height)
         {
             var owner=content;
-            return Button(name,"ゼンブン",x,y,width,height,()=>{
+            return Button(name,NaturalDepartureMenu?"全文":"ゼンブン",x,y,width,height,()=>{
                 if(this==null||owner==null||content!=owner||!owner.activeInHierarchy||readonlyDetails!=null)return;
                 OpenReadonlyText(title,value,name);
             });
@@ -710,7 +713,7 @@ namespace Olca.Presentation.Dungeon
         private void AddOverflowConditionDetails(Button row)
         {
             var label=row.GetComponentInChildren<UnityEngine.UI.Text>();if(!NeedsTextDetails(label))return;
-            var details=TextDetailsButton(row.name+"Details",label.text,"カイホウジョウケン",0,0,140,50);
+            var details=TextDetailsButton(row.name+"Details",label.text,NaturalDepartureMenu?"解放条件":"カイホウジョウケン",0,0,140,50);
             details.transform.SetParent(row.transform,false);((RectTransform)details.transform).anchoredPosition=new Vector2(((RectTransform)row.transform).rect.width/2-102,0);
             label.rectTransform.sizeDelta-=new Vector2(180,0);label.rectTransform.anchoredPosition-=new Vector2(90,0);
         }
@@ -732,38 +735,38 @@ namespace Olca.Presentation.Dungeon
             content = new GameObject("DungeonSelectionContents", typeof(RectTransform)); content.transform.SetParent(transform, false);
             UseReferenceLayout();
             gameObject.SetActive(true);CommerceSurface();
-            var heading=Text("DungeonSelectionTitle","シュツゲキサキをエラぶ",-245,390,1250,60,36);heading.color=Color.white;heading.alignment=TextAnchor.MiddleLeft;
-            if(outsideExploration!=null&&!blocked&&error==null)QuietDepartureAction(Button("OutsideExplorationEntry","ガイカイ タンサク",150,390,340,60,outsideExploration));
+            var heading=Text("DungeonSelectionTitle","出撃先を選ぶ",-245,390,1250,60,36);heading.color=Color.white;heading.alignment=TextAnchor.MiddleLeft;
+            if(outsideExploration!=null&&!blocked&&error==null)QuietDepartureAction(Button("OutsideExplorationEntry","外界探索",150,390,340,60,outsideExploration));
             if(prepareDepartureDeck!=null){var owner=content;var prepare=QuietPreparationButton(prepareDepartureDeck,owner,departureDeckEditable);prepare.interactable=!blocked&&departureDeckEditable;}
-            else if(explorationDecks!=null&&!blocked)QuietDepartureAction(Button("ExplorationDeckEntry","タンサク デッキ",150,305,340,60,explorationDecks));
+            else if(explorationDecks!=null&&!blocked)QuietDepartureAction(Button("ExplorationDeckEntry","探索デッキ",150,305,340,60,explorationDecks));
             const int rows = 5; int pages = Math.Max(1, (names.Length + rows - 1) / rows); dungeonPage = Math.Min(dungeonPage, pages - 1);
             int shown=Math.Min(rows,Math.Max(0,names.Length-dungeonPage*rows));float bottom=shown>0?208-(shown-1)*95-69:120;bool preview=shown<=3;
             float actionY=Mathf.Max(-400,bottom-(preview?(pages>1?285:245):150)),auxiliaryY=actionY-93,pageY=actionY+115;
             float deckY=0,guideY=0;
             if(departureDeck!=null){float summaryTop=bottom-(preview?135:18);deckY=summaryTop-35;guideY=summaryTop-95;actionY=Mathf.Min(actionY,summaryTop-155);auxiliaryY=actionY-93;pageY=deckY;}
-            string info = selected>=0&&selected<names.Length&&unlocked[selected]&&descriptions!=null ? descriptions[selected] : null;
-            var help=Text("DungeonSelectionHelp",error??presentationNotice??("スタイル: "+styleName+(!preview&&!string.IsNullOrEmpty(info)?"\n"+info:"")),-245,305,1250,80,25);help.color=Color.white;help.alignment=TextAnchor.MiddleLeft;AddOverflowTextDetails(help,error==null?"シュツゲキのセツメイ":"ホゾンエラー",explorationDecks!=null||prepareDepartureDeck!=null);
+            string info = selected>=0&&selected<names.Length&&unlocked[selected]&&descriptions!=null ? descriptions[selected]?.Replace("テキゾクセイ:","敵属性:").Replace("チケイ:","地形:") : null;
+            var help=Text("DungeonSelectionHelp",error??presentationNotice??("スタイル: "+styleName+(!preview&&!string.IsNullOrEmpty(info)?"\n"+info:"")),-245,305,1250,80,25);help.color=Color.white;help.alignment=TextAnchor.MiddleLeft;AddOverflowTextDetails(help,error==null?"出撃の説明":"保存エラー",explorationDecks!=null||prepareDepartureDeck!=null);
             for (int row = 0; row < rows && dungeonPage * rows + row < names.Length; row++) {
                 int index = dungeonPage * rows + row;
                 string label = unlocked[index]
-                    ? (selected==index ? "選択中  " : "")+names[index]+(cleared==null?"":cleared[index]?"　クリア済み":"　ミクリア")
-                    : "［ミカイホウ］ ？？？" + (unlockConditions==null||string.IsNullOrEmpty(unlockConditions[index])?"":"\nカイホウ: "+unlockConditions[index]);
+                    ? (selected==index ? "選択中  " : "")+names[index]+(cleared==null?"":cleared[index]?"　クリア済み":"　未クリア")
+                    : "［未解放］ ？？？" + (unlockConditions==null||string.IsNullOrEmpty(unlockConditions[index])?"":"\n解放: "+unlockConditions[index]);
                 var button = Button("DungeonChoice_" + index, label, 0, 208 - row * 95, 1450, 78, () => choose(index));
                 InsetChoiceLabel(button);var rowLabel=button.GetComponentInChildren<UnityEngine.UI.Text>();rowLabel.supportRichText=false;rowLabel.alignment=TextAnchor.MiddleLeft;
                 if(!unlocked[index])AddOverflowConditionDetails(button);
                 button.interactable = !blocked && unlocked[index];
                 if (selected == index){button.GetComponent<Image>().color = UiLook.Chosen;CustomizationMenuElements.SelectionMarker(button.transform,-710,58);}
             }
-            if(names.Length==0)Text("NoDepartureDungeons","トウロクされたイきサキはありません。",0,180,1600,100,30);
+            if(names.Length==0)Text("NoDepartureDungeons","登録された行き先はありません。",0,180,1600,100,30);
             // 行き先名は選択行だけに置き、必要な地形/敵情報を静かな説明へまとめる。
-            if(preview){var detail=Text("DungeonPreviewInformation",valid?(info??"トウロクされたツイカジョウホウはありません。"):"ミカイホウのイきサキはジョウケンをカクニンしてください。",0,bottom-72,1450,100,24);detail.color=new Color(.78f,.9f,.95f,1);detail.alignment=TextAnchor.MiddleLeft;detail.supportRichText=false;AddOverflowTextDetails(detail,"イキサキのジョウホウ");}
+            if(preview){var detail=Text("DungeonPreviewInformation",valid?(info??"登録された追加情報はありません。"):"未解放の行き先は条件を確認してください。",0,bottom-72,1450,100,24);detail.color=new Color(.78f,.9f,.95f,1);detail.alignment=TextAnchor.MiddleLeft;detail.supportRichText=false;AddOverflowTextDetails(detail,"行き先の情報");}
             if(pages>1){
             Button("PreviousDungeonPage", "前へ", departureDeck==null?-380:-780, pageY, departureDeck==null?260:240, 60, () => { dungeonPage--; RenderDungeonSelection(names, unlocked, selected, choose, confirmDeparture, cancelSelection, blocked, error, retrySave, chooseStyle, styleName, openTokenExchange, cleared, unlockConditions, descriptions, startImmediately, outsideExploration, explorationDecks, departureDeck, prepareDepartureDeck, departureDeckEditable,retrySaveAvailable,presentationNotice); }).interactable = !blocked && dungeonPage > 0;
             Button("NextDungeonPage", "次へ", departureDeck==null?380:780, pageY, departureDeck==null?260:240, 60, () => { dungeonPage++; RenderDungeonSelection(names, unlocked, selected, choose, confirmDeparture, cancelSelection, blocked, error, retrySave, chooseStyle, styleName, openTokenExchange, cleared, unlockConditions, descriptions, startImmediately, outsideExploration, explorationDecks, departureDeck, prepareDepartureDeck, departureDeckEditable,retrySaveAvailable,presentationNotice); }).interactable = !blocked && dungeonPage + 1 < pages;
             Text("DungeonPage", $"{dungeonPage+1}/{pages}", departureDeck==null?0:780, departureDeck==null?pageY:guideY, 250, 40, 24).color=Color.white;
             }
             if(departureDeck!=null){var deckLabel=Text("OutsideDepartureDeck",departureDeck,0,deckY,pages>1?1200:1700,70,24);deckLabel.color=new Color(.88f,.97f,1f);deckLabel.supportRichText=false;AddTrailingTextDetails(deckLabel,"OutsideDepartureDeckDetails","攻略用デッキ");outsideDepartureGuide=Text("OutsideDepartureGuide","",0,guideY,pages>1?1250:1700,40,20);outsideDepartureGuide.color=new Color(.88f,.97f,1f);}
-            Button("ConfirmDungeonSelection", departureDeck!=null?"費用を確認":startImmediately?"このイきサキで出撃":"イきサキを確定", -430, actionY, 800, 75, confirmDeparture).interactable = !blocked && selected >= 0 && selected < unlocked.Length && unlocked[selected];
+            Button("ConfirmDungeonSelection", departureDeck!=null?"費用を確認":startImmediately?"この行き先で出撃":"行き先を確定", -430, actionY, 800, 75, confirmDeparture).interactable = !blocked && selected >= 0 && selected < unlocked.Length && unlocked[selected];
             var cancel=Button("CancelDungeonSelection", "変更せず戻る", 430, actionY, 800, 75, cancelSelection);cancel.interactable=!blocked;QuietDepartureAction(cancel);
             if (chooseStyle != null && !blocked && error == null) QuietDepartureAction(Button("SelectDepartureStyle", "スタイルを変更", -430, auxiliaryY, 480, 58, chooseStyle));
             if (openTokenExchange != null && !blocked && error == null) QuietDepartureAction(Button("OpenTokenExchange", "トークン交換所", 430, auxiliaryY, 480, 58, openTokenExchange));
@@ -772,7 +775,7 @@ namespace Olca.Presentation.Dungeon
         }
         private Button QuietPreparationButton(Action open,GameObject owner,bool editable)
         {
-            var button=Button("PrepareDungeonDeck",editable?"コウリャク デッキ20マイ":"コウリャクデッキ（キカンゴ）",150,305,340,60,()=>{if(editable&&CanOperateView&&content==owner&&owner!=null&&owner.activeInHierarchy)open();});QuietDepartureAction(button);return button;
+            var button=Button("PrepareDungeonDeck",editable?"攻略デッキ20枚":"攻略デッキ（帰還後）",150,305,340,60,()=>{if(editable&&CanOperateView&&content==owner&&owner!=null&&owner.activeInHierarchy)open();});QuietDepartureAction(button);return button;
         }
         private static void QuietDepartureAction(Button button)
         {
@@ -1263,8 +1266,8 @@ namespace Olca.Presentation.Dungeon
         private UnityEngine.UI.Text Text(string name, string value, float x, float y, float width, float height, int size)
         {
             var o = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Text)); o.transform.SetParent(content.transform, false);
-            var t = o.GetComponent<UnityEngine.UI.Text>(); t.text = content.name is "DepartureContents" or "DepartureDiscardContents" or "SavedDeckContents" ? value : Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value); t.font = font; t.fontSize = size; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
-            UiLook.Label(t);
+            var t = o.GetComponent<UnityEngine.UI.Text>(); t.text = NaturalDepartureMenu||content.name is "DepartureContents" or "DepartureDiscardContents" or "SavedDeckContents" ? value : Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value); t.font = NaturalDepartureMenu?DepartureMenuFont:font; t.fontSize = size; t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false;
+            UiLook.Label(t);if(NaturalDepartureMenu&&name=="DungeonSelectionHelp")t.lineSpacing=.8f;
             t.rectTransform.anchorMin = t.rectTransform.anchorMax = new Vector2(.5f, .5f); t.rectTransform.anchoredPosition = new Vector2(x, y); t.rectTransform.sizeDelta = new Vector2(width, height); return t;
         }
         private Button Button(string name, string label, float x, float y, float width, float height, Action action)
@@ -1620,9 +1623,9 @@ namespace Olca.Presentation.Management
     /// <summary>同じ表示原語を使用する小さなwidget生成器。画面状態/保存/入力判断は持たない。</summary>
     public sealed class ReturnDialogWidgets
     {
-        private readonly Transform root;private readonly Font font;
-        public ReturnDialogWidgets(Transform root,Font font){this.root=root;this.font=font;}
-        public Text Text(string name,string value,float x,float y,float width,float height,int size){var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(root,false);var text=obj.GetComponent<Text>();text.text=Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value);text.font=font;text.fontSize=size;text.alignment=TextAnchor.MiddleCenter;text.raycastTarget=false;UiLook.Label(text);var rect=text.rectTransform;rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);rect.anchoredPosition=new Vector2(x,y);rect.sizeDelta=new Vector2(width,height);return text;}
+        private readonly Transform root;private readonly Font font;private readonly bool natural;
+        public ReturnDialogWidgets(Transform root,Font font,bool natural=false){this.root=root;this.font=font;this.natural=natural;}
+        public Text Text(string name,string value,float x,float y,float width,float height,int size){var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(root,false);var text=obj.GetComponent<Text>();text.text=natural?value:Olca.Presentation.CustomScreen.CustomDisplay.Katakana(value);text.font=font;text.fontSize=size;text.alignment=TextAnchor.MiddleCenter;text.raycastTarget=false;UiLook.Label(text);if(natural)text.lineSpacing=.8f;var rect=text.rectTransform;rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);rect.anchoredPosition=new Vector2(x,y);rect.sizeDelta=new Vector2(width,height);return text;}
         public Button Button(string name,string label,float x,float y,float width,float height,int fontSize=25,bool outlined=true){var obj=new GameObject(name,typeof(RectTransform),typeof(Image),typeof(Button));obj.transform.SetParent(root,false);var rect=(RectTransform)obj.transform;rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);rect.anchoredPosition=new Vector2(x,y);rect.sizeDelta=new Vector2(width,height);obj.GetComponent<Image>().color=UiLook.ButtonFace;if(outlined){var edge=obj.AddComponent<Outline>();edge.effectColor=new Color(.5f,.9f,.93f,.6f);edge.effectDistance=new Vector2(1,-1);}var button=obj.GetComponent<Button>();button.navigation=new Navigation{mode=Navigation.Mode.None};var text=Text(name+"Label",label,0,0,width,height,fontSize);text.transform.SetParent(obj.transform,false);text.rectTransform.anchoredPosition=Vector2.zero;UiLook.Button(button);return button;}
         public Image Face(string name){var obj=new GameObject(name,typeof(RectTransform),typeof(Image));obj.transform.SetParent(root,false);var image=obj.GetComponent<Image>();image.sprite=Resources.Load<Sprite>("OlcaUI/window");image.type=Image.Type.Sliced;image.color=Color.white;image.raycastTarget=false;return image;}
         public static bool Overflows(Text label){if(label.font==null||string.IsNullOrEmpty(label.text))return false;using(var generator=new TextGenerator()){generator.Populate(label.text,label.GetGenerationSettings(label.rectTransform.rect.size));return generator.characterCountVisible<label.text.TrimEnd('\r','\n').Length;}}
@@ -1634,6 +1637,7 @@ namespace Olca.Presentation.Management
         public string TitleName="ConfirmationTitle",MessageName="ConfirmationMessage",SubjectName="ConfirmationSubject",StatusName="ConfirmationStatus";
         public string ConfirmName="Confirm",CancelName="Cancel",ConfirmLabel="はい",CancelLabel="いいえ";
         public bool ConfirmEnabled=true;
+        public bool NaturalJapanese;
         public ConfirmationLayout Layout;
         public Action<string> ButtonFeedback;
     }
@@ -1659,6 +1663,7 @@ namespace Olca.Presentation.Management
         public static ConfirmationDialog Create(Transform host,Font font,ConfirmationContent data)
         {
             if(data==null)throw new ArgumentNullException(nameof(data));var value=CreateShell<ConfirmationDialog>(host,font,data.RootName,data.BodyName,data.Layout==null||data.Layout.ReferenceLayout);value.confirmEnabled=data.ConfirmEnabled;
+            if(data.NaturalJapanese)value.widgets=new ReturnDialogWidgets(value.body,Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font,true);
             if(data.Layout!=null){
                 var layout=value.layout=data.Layout;value.GetComponent<Image>().color=layout.Surface;
                 if(data.Title!=null)value.widgets.Text(data.TitleName,data.Title,layout.TitlePosition.x,layout.TitlePosition.y,layout.TitleSize.x,layout.TitleSize.y,layout.TitleFontSize);
@@ -1676,7 +1681,8 @@ namespace Olca.Presentation.Management
                 var label=value.widgets.Text(data.SubjectName,data.Subject,0,150,1700,180,30);label.supportRichText=false;
                 if(ReturnDialogWidgets.Overflows(label)){var area=new GameObject(data.SubjectName+"Scroll",typeof(RectTransform),typeof(Image),typeof(RectMask2D),typeof(ScrollRect));area.transform.SetParent(value.body,false);var rect=(RectTransform)area.transform;rect.anchorMin=rect.anchorMax=new Vector2(.5f,.5f);rect.anchoredPosition=new Vector2(0,150);rect.sizeDelta=new Vector2(1700,180);area.GetComponent<Image>().color=new Color(0,0,0,.02f);label.transform.SetParent(area.transform,false);label.alignment=TextAnchor.UpperCenter;label.rectTransform.anchorMin=new Vector2(0,1);label.rectTransform.anchorMax=Vector2.one;label.rectTransform.pivot=new Vector2(.5f,1);label.rectTransform.anchoredPosition=Vector2.zero;label.rectTransform.sizeDelta=Vector2.zero;label.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,label.preferredHeight+20);value.inputScroll=area.GetComponent<ScrollRect>();value.inputScroll.viewport=rect;value.inputScroll.content=label.rectTransform;value.inputScroll.horizontal=false;value.inputScroll.movementType=ScrollRect.MovementType.Clamped;}
             }
-            value.widgets.Text(data.MessageName,data.Message,0,subject?-25:100,1700,subject?90:130,30);
+            var message=value.widgets.Text(data.MessageName,data.Message,0,subject?-25:100,1700,subject?90:130,30);
+            if(data.NaturalJapanese&&subject){message.fontSize=24;message.rectTransform.sizeDelta=new Vector2(1700,170);}
             value.confirm=value.widgets.Button(data.ConfirmName,data.ConfirmLabel,subject?-400:420,-150,subject?700:750,subject?75:80);value.confirm.interactable=value.confirmEnabled;
             value.cancel=value.widgets.Button(data.CancelName,data.CancelLabel,subject?400:-420,-150,subject?700:750,subject?75:80);value.ApplyStandardLook(data,subject);value.directionScroll=false;value.CaptureFeedback();return value;
         }
@@ -1704,9 +1710,10 @@ namespace Olca.Presentation.Management
         public ScrollRect Scroll=>inputScroll;
         public event Action Closed;
         private Vector2 viewportSize,parentSize;private string bodyValue;private float pixelsPerUnit,scrollPosition=1;
-        public static ReadOnlyDetailsDialog Create(Transform host,Font font,string titleText,string value,bool collection,Card card=null)
+        public static ReadOnlyDetailsDialog Create(Transform host,Font font,string titleText,string value,bool collection,Card card=null,bool natural=false)
         {
             var popup=CreateShell<ReadOnlyDetailsDialog>(host,font,"ReadonlyCardDetails",null,false);var backdrop=UiLook.Surface;backdrop.a=1;popup.GetComponent<Image>().color=backdrop;
+            if(natural)popup.widgets=new ReturnDialogWidgets(popup.transform,Resources.Load<Font>("OlcaUI/LINESeedJP-Bold")??font,true);
             if(collection){var header=popup.widgets.Face("CollectionReadonlyHeader");var hr=header.rectTransform;hr.anchorMin=new Vector2(0,1);hr.anchorMax=Vector2.one;hr.sizeDelta=new Vector2(-180,110);hr.anchoredPosition=new Vector2(0,-90);var reading=popup.widgets.Face("CollectionReadonlyReading");var rr=reading.rectTransform;rr.anchorMin=new Vector2(0,1);rr.anchorMax=Vector2.one;rr.pivot=new Vector2(.5f,1);rr.anchoredPosition=new Vector2(0,-160);rr.sizeDelta=new Vector2(-160,1);}
             var title=popup.widgets.Text("ReadonlyCardTitle",titleText,0,450,1700,70,36);title.rectTransform.anchorMin=new Vector2(0,1);title.rectTransform.anchorMax=Vector2.one;title.rectTransform.sizeDelta=new Vector2(-220,70);title.rectTransform.anchoredPosition=new Vector2(0,-90);
             var area=new GameObject("ReadonlyCardScroll",typeof(RectTransform),typeof(Image),typeof(RectMask2D),typeof(ScrollRect));area.transform.SetParent(popup.transform,false);var ar=(RectTransform)area.transform;ar.anchorMin=new Vector2(.08f,.2f);ar.anchorMax=new Vector2(.92f,collection?1:.86f);ar.offsetMin=Vector2.zero;ar.offsetMax=collection?new Vector2(0,-180):Vector2.zero;area.GetComponent<Image>().color=new Color(0,0,0,.02f);
