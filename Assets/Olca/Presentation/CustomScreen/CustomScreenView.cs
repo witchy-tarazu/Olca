@@ -355,7 +355,8 @@ namespace Olca.Presentation.CustomScreen
         private bool HandleCustomTap()
         {
             var touch = Touchscreen.current?.primaryTouch;
-            if (touch == null || !touch.tap.wasPressedThisFrame ||
+            // tapは押し始めから読み、初回の短いpress/releaseも追跡する。Canceledは受理しない。
+            if (touch == null || !touch.tap.wasPressedThisFrame || touch.phase.ReadValue() != UnityEngine.InputSystem.TouchPhase.Ended ||
                 !IsCustomPadUiActive() || handAnimating || DetailsInputBlocked ||
                 (customizeModeView != null && customizeModeView.IsActive))
                 return false;

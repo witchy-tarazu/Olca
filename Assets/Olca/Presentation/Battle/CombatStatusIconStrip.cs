@@ -34,6 +34,17 @@ namespace Olca.Presentation.Battle
             int width=Mathf.Min(columns,entries.Count),height=Mathf.CeilToInt(entries.Count/(float)columns);
             var root=(RectTransform)transform;root.sizeDelta=new Vector2(width==0?0:width*size+(width-1)*gap,height==0?0:height*size+(height-1)*gap);
         }
+        // 欄全体の空白ではなく、現在表示しているアイコンの外周だけを対象にする。
+        public bool ContainsIconPoint(Vector2 screenPosition,Camera eventCamera)
+        {
+            if(!isActiveAndEnabled)return false;
+            foreach(var slot in slots)
+                if(slot.Root!=null && slot.Root.activeInHierarchy &&
+                    (slot.Gray.isActiveAndEnabled || slot.Color.isActiveAndEnabled) &&
+                    RectTransformUtility.RectangleContainsScreenPoint((RectTransform)slot.Root.transform,screenPosition,eventCamera))
+                    return true;
+            return false;
+        }
         private Slot Create(int index)
         {
             var obj=new GameObject("CombatStatusSlot"+index,typeof(RectTransform),typeof(Image));obj.transform.SetParent(transform,false);var rect=(RectTransform)obj.transform;

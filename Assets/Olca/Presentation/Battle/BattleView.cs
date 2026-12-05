@@ -128,9 +128,7 @@ namespace Olca.Presentation.Battle
                 hp = frame;
 
             return RectTransformUtility.RectangleContainsScreenPoint(hp, screenPosition, camera) ||
-                (statusIcons != null && statusIcons.VisibleCount > 0 &&
-                 RectTransformUtility.RectangleContainsScreenPoint(
-                     (RectTransform)statusIcons.transform, screenPosition, camera));
+                (statusIcons != null && statusIcons.ContainsIconPoint(screenPosition, camera));
         }
         private void RefreshStatusIcons()
         {

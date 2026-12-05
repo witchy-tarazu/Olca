@@ -3249,3 +3249,34 @@ namespace Olca.Tests
         }
     }
 }
+
+namespace Olca.Tests
+{
+    public sealed class CustomTap512Tests
+    {
+        private const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+        private static GameObject Fixture(out Olca.Presentation.Battle.BattleView battle,out Olca.Presentation.Battle.CombatStatusIconStrip strip)
+        {
+            var root=new GameObject("CustomTap512",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));root.GetComponent<Canvas>().renderMode=RenderMode.ScreenSpaceOverlay;
+            battle=root.AddComponent<Olca.Presentation.Battle.BattleView>();
+            var hp=new GameObject("HP",typeof(RectTransform),typeof(Text));hp.transform.SetParent(root.transform,false);var text=hp.GetComponent<Text>();text.rectTransform.anchoredPosition=new Vector2(-200,130);text.rectTransform.sizeDelta=new Vector2(100,40);typeof(Olca.Presentation.Battle.BattleView).GetField("playerHpText",F).SetValue(battle,text);
+            var icons=new GameObject("Icons",typeof(RectTransform));icons.transform.SetParent(root.transform,false);var rect=(RectTransform)icons.transform;rect.pivot=new Vector2(0,1);rect.anchoredPosition=new Vector2(20,80);strip=icons.AddComponent<Olca.Presentation.Battle.CombatStatusIconStrip>();strip.Configure(4);typeof(Olca.Presentation.Battle.BattleView).GetField("statusIcons",F).SetValue(battle,strip);return root;
+        }
+        [TestCase(2,24,-24,true)] [TestCase(2,78,-24,true)] [TestCase(2,51,-24,false)]
+        [TestCase(5,24,-78,true)] [TestCase(5,78,-78,false)] [TestCase(0,24,-24,false)]
+        public void Custom512の詳細対象は表示アイコンだけで間隔と空セルを含めない(int count,float x,float y,bool expected)
+        {
+            var root=Fixture(out var battle,out var strip);
+            try{strip.Show(Enumerable.Range(0,count).Select(n=>new Olca.Presentation.Battle.CombatIconEntry("entry"+n,Olca.Presentation.Battle.CombatIconId.Guard)).ToArray());Canvas.ForceUpdateCanvases();var point=RectTransformUtility.WorldToScreenPoint(null,strip.transform.TransformPoint(new Vector3(x,y,0)));Assert.AreEqual(expected,(bool)typeof(Olca.Presentation.Battle.BattleView).GetMethod("ContainsPlayerStatusPoint",F).Invoke(battle,new object[]{point}));}
+            finally{Object.DestroyImmediate(root);}
+        }
+        [TestCase(false,false)] [TestCase(true,false)] [TestCase(false,true)] [TestCase(true,true)]
+        public void Custom512の短いタッチはEndedだけを受理しCanceledを捨てる(bool hp,bool canceled)
+        {
+            var root=Fixture(out var battle,out var strip);var previous=UnityEngine.EventSystems.EventSystem.current;var events=new GameObject("TapEvents",typeof(Olca.Tests.Application.BattleSessionControllerTests.TouchTestEventSystem));var eventSystem=events.GetComponent<Olca.Tests.Application.BattleSessionControllerTests.TouchTestEventSystem>();eventSystem.Register();UnityEngine.EventSystems.EventSystem.current=eventSystem;var manager=typeof(UnityEngine.InputSystem.InputSystem).GetField("s_Manager",BindingFlags.Static|BindingFlags.NonPublic).GetValue(null);var mode=manager.GetType().GetProperty("runPlayerUpdatesInEditMode");var previousMode=mode.GetValue(manager);mode.SetValue(manager,true);var touch=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+            try{var panel=new GameObject("BgCustom",typeof(RectTransform));panel.transform.SetParent(root.transform,false);var rect=(RectTransform)panel.transform;rect.anchoredPosition=new Vector2(-150,0);rect.sizeDelta=new Vector2(100,100);var view=panel.AddComponent<CustomScreenView>();var model=new CustomScreenSystem(new Deck(new List<Card>()));model.Open(new Card[0],new MockRandomProvider(0));typeof(CustomScreenView).GetField("customScreen",F).SetValue(view,model);Canvas.ForceUpdateCanvases();var point=hp?RectTransformUtility.WorldToScreenPoint(null,root.transform.Find("HP").position):new Vector2(Screen.width-30,Screen.height/2);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(touch,new UnityEngine.InputSystem.LowLevel.TouchState{touchId=1,phase=UnityEngine.InputSystem.TouchPhase.Began,position=point});typeof(UnityEngine.InputSystem.InputSystem).GetMethod("Update",BindingFlags.Static|BindingFlags.NonPublic,null,new[]{typeof(UnityEngine.InputSystem.LowLevel.InputUpdateType)},null).Invoke(null,new object[]{UnityEngine.InputSystem.LowLevel.InputUpdateType.Dynamic});Assert.IsFalse((bool)typeof(CustomScreenView).GetMethod("HandleCustomTap",F).Invoke(view,null),"Beganでは実行せず、生タップ経路で初回フラグ追跡を開始する");UnityEngine.InputSystem.InputSystem.QueueStateEvent(touch,new UnityEngine.InputSystem.LowLevel.TouchState{touchId=1,phase=canceled?UnityEngine.InputSystem.TouchPhase.Canceled:UnityEngine.InputSystem.TouchPhase.Ended,position=point});typeof(UnityEngine.InputSystem.InputSystem).GetMethod("Update",BindingFlags.Static|BindingFlags.NonPublic,null,new[]{typeof(UnityEngine.InputSystem.LowLevel.InputUpdateType)},null).Invoke(null,new object[]{UnityEngine.InputSystem.LowLevel.InputUpdateType.Dynamic});Assert.IsTrue(touch.primaryTouch.tap.wasPressedThisFrame,"終了/取消ともInputSystemの短いtapフラグが立つ陽性対照");bool handled=(bool)typeof(CustomScreenView).GetMethod("HandleCustomTap",F).Invoke(view,null);Assert.AreEqual(!canceled,handled);Assert.AreEqual(!hp&&!canceled,view.IsCustomPresentationHidden);Assert.IsTrue(model.IsOpen);
+            }finally{UnityEngine.InputSystem.InputSystem.RemoveDevice(touch);mode.SetValue(manager,previousMode);eventSystem.Unregister();if(previous!=null)UnityEngine.EventSystems.EventSystem.current=previous;Object.DestroyImmediate(events);Object.DestroyImmediate(root);}
+        }
+    }
+}
