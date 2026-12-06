@@ -724,6 +724,26 @@ namespace Olca.Tests.Application
                 model.TickTraversal(0);binding.View.Render();Assert.IsFalse(binding.View.transform.Find("OutsideSwordSpriteTrail").GetComponent<Image>().enabled);
             }
         }
+        [TestCase("sword",true)][TestCase("fire_sword",true)][TestCase("trial-spear-v1",true)][TestCase("trial-wide-sword-v1",true)]
+        [TestCase("sword",false)][TestCase("fire_sword",false)][TestCase("trial-spear-v1",false)][TestCase("trial-wide-sword-v1",false)]
+        public async Task 剣姿勢の空振り自然終了は待機先頭から再開し未適用カードの位相は維持する(string id,bool polished)
+        {
+            var model=system.OutsideExploration;model.TryInitializePlayer(()=>new Olca.Core.Domain.PlayerCharacter(100));var factory=new Olca.Application.Battle.SimpleCardFactory();var source=factory.CreateStarterDeck().GetAllCards().ToArray();
+            source[Array.FindIndex(source,c=>c.Id=="sword")]=Olca.Core.Domain.TrialInitialCardDefinitions.Create(id)??factory.CreateById(id);
+            Assert.IsTrue(model.TryInitializeCards(source,source.GroupBy(c=>(c.Id,c.ExceedLevel)).ToDictionary(g=>g.Key,g=>g.Count()),new Olca.Core.Logic.Battle.SeededBattleRandom(341),out _));
+            for(int n=0;n<1000&&!model.Cards.Hand.Any(c=>c.Id==id);n++)model.Cards.Reload();Assert.IsTrue(model.Cards.TrySelect(model.Cards.Hand.ToList().FindIndex(c=>c.Id==id)));if(polished)model.EnableTrialCardPolish();
+            using(var binding=new OutsideExplorationPresentationBinding(views,model,ct=>Task.FromResult(Olca.Presentation.Exploration.OutsideExplorationView.Create(host.transform,resources.GetShared<Font>("OlcaUI/MenuText"),resources)),()=>true,()=>{},trialRoute:()=>true)){
+                Assert.IsTrue((await binding.OpenAsync()).Succeeded);while(model.Core.Position<840000)model.TickTraversal(1);model.TickTraversal(-1);model.TickTraversal(0);for(int n=0;n<11;n++)model.TickTraversal(0);Assert.AreEqual(11,model.Core.IdleFrame);
+                long x=model.Core.Position,start=model.Core.Frame;int hp=model.Player.CurrentHp,target=model.TrialTarget.CurrentHp;
+                Assert.IsTrue(model.TryUseSelectedCard(model.Cards.SelectedCard,model.Cards.HandRevision,out var error),error);var action=model.AttackState;
+                if(action==null){Assert.IsFalse(polished);Assert.IsTrue(id=="sword"||id=="fire_sword");Assert.IsFalse(model.IsAttacking);Assert.AreEqual(11,model.Core.IdleFrame);Assert.AreEqual(x,model.Core.Position);Assert.AreEqual(hp,model.Player.CurrentHp);Assert.AreEqual(target,model.TrialTarget.CurrentHp);Assert.IsFalse(model.TrialStrike.Hit);model.TickTraversal(0);Assert.AreEqual(12,model.Core.IdleFrame);return;}
+                int duration=action.StartupFrames+action.RecoveryFrames;if(polished)Assert.AreEqual(20,duration);
+                for(int n=1;n<duration;n++){model.TickTraversal(0);Assert.IsTrue(model.IsAttacking);Assert.AreEqual(x,model.Core.Position);Assert.AreEqual(0,model.HitStopRemainingFrames);}
+                model.TickTraversal(0);binding.View.Render();Assert.AreEqual(start+duration,model.Core.Frame);Assert.IsFalse(model.IsAttacking);Assert.IsFalse(model.Player.IsStaggered);Assert.IsTrue(model.Core.IsGrounded);Assert.IsFalse(model.Core.IsMoving);Assert.AreEqual(x,model.Core.Position);Assert.AreEqual(hp,model.Player.CurrentHp);Assert.AreEqual(target,model.TrialTarget.CurrentHp);Assert.IsFalse(model.TrialStrike.Hit);Assert.AreEqual(Olca.Core.Logic.Battle.AttackReservationKind.None,model.PendingAttack);
+                Assert.AreEqual(polished?0:11+duration,model.Core.IdleFrame);var body=binding.View.transform.Find("OutsideEntryPlayer").GetComponent<Image>();if(polished)StringAssert.EndsWith("/Idle/heroine_idle_01.png",UnityEditor.AssetDatabase.GetAssetPath(body.sprite));
+                var state=Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(model.Core.CaptureState());binding.View.Render();CollectionAssert.AreEqual(state,Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(model.Core.CaptureState()));model.TickTraversal(0);binding.View.Render();Assert.AreEqual(polished?1:12+duration,model.Core.IdleFrame);
+            }
+        }
         [TestCase(false)][TestCase(true)] public async Task 改善カードのソード表示は振りかぶり連番と独立した四コマ斬撃を論理時計で切り替える(bool otherStyle)
         {
             var model=system.OutsideExploration;model.TryInitializePlayer(()=>new Olca.Core.Domain.PlayerCharacter(100));if(otherStyle)model.Player.SetDepartureStyle(new Olca.Core.Domain.DepartureStyleDefinition("other-style","fixture",null));var source=new Olca.Application.Battle.SimpleCardFactory().CreateStarterDeck().GetAllCards().ToArray();Assert.IsTrue(model.TryInitializeCards(source,source.GroupBy(c=>(c.Id,c.ExceedLevel)).ToDictionary(g=>g.Key,g=>g.Count()),new Olca.Core.Logic.Battle.SeededBattleRandom(317),out _));for(int n=0;n<100&&!model.Cards.Hand.Any(c=>c.Id=="sword");n++)model.Cards.Reload();model.Cards.TrySelect(model.Cards.Hand.ToList().FindIndex(c=>c.Id=="sword"));model.EnableTrialCardPolish();

@@ -522,7 +522,12 @@ namespace Olca.Core.Logic.Integration
             var action=attackState;if(action==null)return;
             if(!bodyAllowed){attackState=null;CancelAttackReservation();return;}
             if(!action.EffectApplied&&Core.Frame-action.StartedAt>=action.StartupFrames){action.EffectApplied=true;var card=Cards.ActionCard(action.CardIndex);if(HealDefinition(card))Player.Heal(card.Power);else if(ShieldDefinition(card))Player.SetBarrier(card.Power);else if(ShotDefinition(card))EmitInitialShot(card,action.ResolvedPower.Value);else if(BombDefinition(card))EmitBomb(action);else ApplyTrialSword(card,action.ResolvedPower);}
-            if(Core.Frame-action.StartedAt>=action.StartupFrames+(long)action.RecoveryFrames)attackState=null;
+            if(Core.Frame-action.StartedAt>=action.StartupFrames+(long)action.RecoveryFrames){
+                attackState=null;
+                // 剣の姿勢から自然に待機へ戻る瞬間だけ先頭へ。取消・空中・移動・予約は従来どおり。
+                if(action.SwordMotionId==OutsideCardPolishTrial.SwordMotionId&&action.StartupFrames+(long)action.RecoveryFrames>0&&Core.IsGrounded&&!Core.IsMoving&&!Core.IsWallKicking&&PendingAttack==Olca.Core.Logic.Battle.AttackReservationKind.None)
+                    Core.RestartIdleMotion();
+            }
         }
         private static void ValidateAttack(OutsideAttackStateData action,OutsideExplorationCards cards,long frame)
         {
