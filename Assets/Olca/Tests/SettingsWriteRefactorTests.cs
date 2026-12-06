@@ -5,11 +5,76 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Olca.Unity;
 using Olca.Core.Domain;
+using Olca.Core.Logic.Integration;
+using Olca.Application.Management;
+using Olca.Core.Logic.Battle;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using System.Reflection;
 
 namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        // 実InputSystemの短押しを既存runtimeへ渡す。バッチ有無だけを変え、同じ論理時刻で比較する。
+        private sealed class OutsideCardsInput529 : IDisposable
+        {
+            internal readonly OutsideExplorationSession World=new OutsideExplorationSession();
+            private readonly UnityInputProvider input=new UnityInputProvider();private readonly OutsideExplorationRuntime runtime;
+            private readonly OutsideExplorationSession.PresentationLease lease;private readonly object owner=new object();
+            private readonly InputDevice device;private readonly Keyboard oldKeyboard;private readonly UnityLogicalLoop loop;
+            private readonly long frequency=System.Diagnostics.Stopwatch.Frequency;private long now,anchor;private readonly double eventBase;private bool batch;
+            private readonly BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            internal OutsideCardsInput529(bool pad,bool batched)
+            {
+                oldKeyboard=Keyboard.current;device=pad?(InputDevice)InputSystem.AddDevice<Gamepad>():InputSystem.AddDevice<Keyboard>();
+                World.TryInitializePlayer(()=>new PlayerCharacter(100));World.EnableTrialCardPolish();var cards=new Olca.Application.Battle.SimpleCardFactory().CreateTrialInitialLoadout().Outside.ToArray();
+                Assert.IsTrue(World.QueueSelectedDeck("input529",cards,cards.GroupBy(c=>(c.Id,c.ExceedLevel)).ToDictionary(g=>g.Key,g=>g.Count()),new SeededBattleRandom(341),out var error),error);
+                lease=World.AttachPresentation();for(int n=0;n<90;n++)World.TickTraversal(1);World.TickTraversal(0);Assert.NotNull(World.Cards);
+                input.GamepadContext=()=>"outside";input.GamepadGameplayActive=()=>true;input.StartEventCapture();runtime=new OutsideExplorationRuntime(World);runtime.Attach(owner,input);
+                loop=(UnityLogicalLoop)typeof(OutsideExplorationRuntime).GetField("loop",flags).GetValue(runtime);now=anchor=System.Diagnostics.Stopwatch.GetTimestamp()+frequency*10;eventBase=UnityEngine.Time.realtimeSinceStartupAsDouble;
+                typeof(UnityLogicalLoop).GetField("readTimestamp",flags).SetValue(loop,(Func<long>)(()=>now));typeof(UnityLogicalLoop).GetField("observed",flags).SetValue(loop,now);runtime.Pump(owner,true);input.CaptureTimestamped();typeof(UnityInputProvider).GetField("eventClockOffset",flags).SetValue(input,anchor/(double)frequency-eventBase);
+                Step();Step();Assert.IsTrue((bool)typeof(OutsideExplorationRuntime).GetField("armed",flags).GetValue(runtime));batch=batched;
+            }
+            private void Queue(bool previous,bool next,bool use,long offset)
+            {
+                double time=eventBase+(now-anchor+offset)/(double)frequency;
+                if(device is Gamepad pad){var state=new GamepadState{leftTrigger=previous?1:0,rightTrigger=next?1:0};if(use)state=state.WithButton(GamepadButton.North);InputSystem.QueueStateEvent(pad,state,time);}
+                else{var keys=new List<Key>();if(previous)keys.Add(Key.Q);if(next)keys.Add(Key.E);if(use)keys.Add(Key.F);InputSystem.QueueStateEvent((Keyboard)device,new KeyboardState(keys.ToArray()),time);}
+            }
+            internal void Step(bool previous=false,bool next=false,bool use=false,bool release=false)
+            {Queue(previous,next,use,1);if(release)Queue(false,false,false,2);now+=frequency/60+1;if(!batch)Flush();}
+            internal void Flush(){InputSystem.Update();runtime.Pump(owner,true);}
+            internal void Advance(int frames){Flush();for(int n=0;n<frames;n++){now+=frequency/60+1;runtime.Pump(owner,true);}}
+            internal void Leave(bool pause)
+            {Flush();if(pause){runtime.SetCovered(owner,true);GameplayPause.SetPaused(true);}runtime.Pump(owner,false);if(!pause)input.GamepadContext=()=>"battle";}
+            internal void Reenter(bool pause)
+            {InputSystem.Update();runtime.Pump(owner,false);if(!pause)input.GamepadContext=()=>"outside";if(pause){GameplayPause.SetPaused(false);GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();runtime.SetCovered(owner,false);}runtime.Pump(owner,true);}
+            internal string State()=>string.Join("|",World.Core.Frame,World.Cards.HandRevision,World.Cards.SelectedIndex,string.Join(",",World.Cards.Hand.Select(c=>c.Id)),World.Core.CardGauge.CurrentUnits,World.Player.CurrentHp,World.PendingAttack);
+            public void Dispose(){runtime.Dispose();lease.Dispose();input.Dispose();InputSystem.RemoveDevice(device);if(oldKeyboard!=null&&oldKeyboard.added)oldKeyboard.MakeCurrent();World.Dispose();}
+        }
+        [TestCase(false,0)][TestCase(true,0)][TestCase(false,1)][TestCase(true,1)][TestCase(false,2)][TestCase(true,2)]
+        [TestCase(false,3)][TestCase(true,3)][TestCase(false,4)][TestCase(true,4)][TestCase(false,5)][TestCase(true,5)]
+        [TestCase(false,6)][TestCase(true,6)][TestCase(false,7)][TestCase(true,7)][TestCase(false,8)][TestCase(true,8)]
+        public void 外界の純解放は新規使用を妨げず実選択と停止境界は入力バッチによらず守る(bool pad,int mode)
+        {
+            bool oldPause=GameplayPause.IsPaused;var flags=BindingFlags.Static|BindingFlags.NonPublic;var release=typeof(GameplayPause).GetField("awaitRelease",flags);var resume=typeof(GameplayPause).GetField("resumeFrames",flags);var oldRelease=release.GetValue(null);var oldResume=resume.GetValue(null);var results=new List<string>();
+            try{foreach(bool batch in new[]{false,true}){GameplayPause.SetPaused(false);release.SetValue(null,false);resume.SetValue(null,0);
+                using(var f=new OutsideCardsInput529(pad,batch)){
+                    var cards=f.World.Cards;Assert.AreEqual("trial-spear-v1",cards.SelectedCard.Id);Assert.AreEqual("trial-air-shot-v1",cards.Hand[1].Id);long revision=cards.HandRevision;
+                    if(mode<=3){f.Step(next:true);if(mode==0)f.Step(use:true,release:true);if(mode==1)f.Step();if(mode==2)f.Step(previous:true,use:true,release:true);if(mode==3){f.Step();f.Step(next:true,use:true,release:true);}}
+                    if(mode==4){f.Step(previous:true);f.Step(previous:true,next:true);f.Step(previous:true,use:true);}
+                    if(mode==5)f.Step(use:true,release:true);
+                    if(mode==6)f.Step(use:true);
+                    if(mode>=7){f.Leave(mode==7);f.Step(next:true,use:true);f.Reenter(mode==7);f.Advance(60);Assert.AreEqual(revision,cards.HandRevision,"停止/別画面中の操作は復帰へ漏れない");f.Step();f.Flush();f.Step(use:true,release:true);}
+                    f.Advance(75);long consumed=mode==1||mode==2||mode==3?0:1;Assert.AreEqual(revision+consumed,cards.HandRevision,"純解放は切替ではない。新押下だけ一枚使用");Assert.AreEqual(27-consumed,cards.RemainingCount);
+                    results.Add(f.State());
+                    if(mode==0||mode==5||mode==6){f.Step();f.Flush();f.Step(use:true,release:true);f.Advance(75);Assert.AreEqual(revision+2,cards.HandRevision,"解放して押し直すと一度だけ再使用");}
+                }
+            }Assert.AreEqual(results[0],results[1],"同一時刻列の逐次入力とバッチ入力で結果を変えない");}
+            finally{GameplayPause.SetPaused(oldPause);release.SetValue(null,oldRelease);resume.SetValue(null,oldResume);}
+        }
+
         [TestCase(false)] [TestCase(true)] public void 外界方向sampleはPad中立待ちでも横levelだけ保持しaction遮断とDungeonを変えない(bool action)
         {
             var pad=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>();var prior=UnityInputProvider.ActiveGamepadProfile;

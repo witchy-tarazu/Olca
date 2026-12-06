@@ -937,8 +937,9 @@ namespace Olca.Core.Logic.Integration
             framesUntilRepeat=DefaultInitialDelayFrames;
             waitingForResumeSample=false;
         }
-        private bool ApplyTimestampGroup(OutsideExplorationCards cards,int start,int end,bool allowActions)
+        private bool ApplyTimestampGroup(OutsideExplorationCards cards,int start,int end,bool allowActions,out bool selectionChanged)
         {
+            selectionChanged=false;
             bool previousPressed=false,nextPressed=false,overlappingHeld=false;
             for(int i=start;i<end;i++){
                 previousPressed|=pending[i].PreviousDown;
@@ -947,7 +948,7 @@ namespace Olca.Core.Logic.Integration
             }
             if(!waitingForResumeSample&&previousPressed&&nextPressed&&overlappingHeld){
                 for(int i=start;i<end;i++)UpdateHeld(pending[i]);
-                if(allowActions)Move(cards,1);
+                if(allowActions)Move(cards,1);selectionChanged=true;
                 repeatDirection=nextHeld?1:previousHeld?-1:0;
                 framesUntilRepeat=DefaultInitialDelayFrames;
                 return true;
@@ -958,7 +959,7 @@ namespace Olca.Core.Logic.Integration
                 UpdateHeld(sample);
                 if(sample.PreviousDown||sample.NextDown){
                     int press=sample.NextDown?1:-1;
-                    if(allowActions)Move(cards,press);
+                    if(allowActions)Move(cards,press);selectionChanged=true;
                     repeatDirection=press<0?(previousHeld?-1:nextHeld?1:0):(nextHeld?1:previousHeld?-1:0);
                     framesUntilRepeat=DefaultInitialDelayFrames;
                     changed=true;
@@ -973,19 +974,19 @@ namespace Olca.Core.Logic.Integration
         }
         public bool AdvanceFrame(OutsideExplorationCards cards,bool allowActions=true)
         {
-            bool inputChangedThisFrame=false;
+            bool inputChangedThisFrame=false,selectionChangedThisFrame=false;
             for(int start=0;start<pending.Count;){
                 int end=start+1;
                 while(end<pending.Count&&pending[end].Time==pending[start].Time)end++;
                 if(waitingForNeutral&&!ConsumeNeutralWait(ref start,end)){start=end;continue;}
                 if(waitingForResumeSample&&start<end){
                     RestoreResumeHeld(pending[start++]);
-                    inputChangedThisFrame=true;
+                    inputChangedThisFrame=selectionChangedThisFrame=true;
                     if(start==end){start=end;continue;}
                 }
                 // 先の群ですでに変更済みでも、後続の全sampleを必ず適用する。
-                bool groupChanged=ApplyTimestampGroup(cards,start,end,allowActions);
-                inputChangedThisFrame|=groupChanged;
+                bool groupChanged=ApplyTimestampGroup(cards,start,end,allowActions,out var selectionChanged);
+                inputChangedThisFrame|=groupChanged;selectionChangedThisFrame|=selectionChanged;
                 start=end;
             }
             pending.Clear();bool repeated=false;
@@ -993,7 +994,8 @@ namespace Olca.Core.Logic.Integration
                 if(allowActions){Move(cards,repeatDirection);repeated=true;}
                 framesUntilRepeat=DefaultRepeatFrames;
             }
-            return inputChangedThisFrame||repeated;
+            // 純解放は待機時間だけ更新する。実選択のない解放で使用・予約を抑止しない。
+            return selectionChangedThisFrame||repeated;
         }
     }
 }

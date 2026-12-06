@@ -3134,6 +3134,27 @@ namespace Olca.Tests
         {
             var repeat=new OutsideSelectionRepeat();SelectionSample(repeat,0);repeat.AdvanceFrame(cards);return repeat;
         }
+        [TestCase(false,false)][TestCase(true,false)][TestCase(false,true)][TestCase(true,true)]
+        public void 外界巡回の純解放は選択変更を返さず反対保持の二十四フレーム待機を維持する(bool previous,bool otherHeld)
+        {
+            using(var session=SelectionSession()){
+                var cards=session.Cards;var repeat=ReadySelection(cards);
+                if(otherHeld){SelectionSample(repeat,1,previous:!previous,next:previous,previousDown:!previous,nextDown:previous);repeat.AdvanceFrame(cards);}
+                SelectionSample(repeat,2,previous:previous||otherHeld,next:!previous||otherHeld,previousDown:previous,nextDown:!previous);Assert.IsTrue(repeat.AdvanceFrame(cards));int selected=cards.SelectedIndex;
+                SelectionSample(repeat,3,previous:otherHeld&&!previous,next:otherHeld&&previous);Assert.IsFalse(repeat.AdvanceFrame(cards),"保持解放で選択は動いていない");Assert.AreEqual(selected,cards.SelectedIndex);
+                for(int i=0;i<23;i++){Assert.IsFalse(repeat.AdvanceFrame(cards));Assert.AreEqual(selected,cards.SelectedIndex);}
+                Assert.AreEqual(otherHeld,repeat.AdvanceFrame(cards));Assert.AreEqual(otherHeld?(selected+(previous?1:2))%3:selected,cards.SelectedIndex);
+            }
+        }
+        [TestCase(false)][TestCase(true)] public void 外界巡回の純解放はカード予約を残し新しい反対押下は取り消す(bool press)
+        {
+            using(var s=Buffer160())using(var lease=s.AttachPresentation()){
+                Start160(s);var repeat=ReadySelection(s.Cards);SelectionSample(repeat,1,next:true,nextDown:true);repeat.AdvanceFrame(s.Cards);s.Cards.TrySelect(s.Cards.Hand.ToList().FindIndex(c=>c.Id=="heal"));
+                for(int i=1;i<=6;i++)Tick160(s,i==6);Assert.AreEqual(AttackReservationKind.Card,s.PendingAttack);
+                SelectionSample(repeat,2,previous:press,previousDown:press);bool changed=repeat.AdvanceFrame(s.Cards);Assert.AreEqual(press,changed);Tick160(s,false,changed);Assert.AreEqual(press?AttackReservationKind.None:AttackReservationKind.Card,s.PendingAttack);
+                for(int i=8;i<=15;i++)Tick160(s);Assert.AreEqual(press?30:50,s.Player.CurrentHp);
+            }
+        }
         [Test] public void 外界巡回は即時一回と二十四九フレームで端を循環する()
         {
             using(var session=SelectionSession()){
