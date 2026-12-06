@@ -650,7 +650,7 @@ namespace Olca.Core.Logic.Integration
         {
             attackAllowed=false;
             if(IsEnded||!IsPresented||Player==null||Core.Frame==playerFrame)return false;
-            playerFrame=Core.Frame;var value=Player;
+            playerFrame=Core.Frame;var value=Player;bool wasStaggered=value.IsStaggered;
             if(Core.IsGrounded==instantBombAirborne||Core.IsGrounded&&Core.IsMoving||Core.Facing!=instantBombFacing||value.IsActionPrevented)ClearBombReleaseVisual();
             value.BeginHpFrame();value.BeginParalysisFrame(true);value.BeginConfusionFrame(true);value.BeginBlindnessFrame(true);
             OutsideKnockbackStateData pendingKnockback=null;
@@ -660,6 +660,8 @@ namespace Olca.Core.Logic.Integration
                 // 共通被弾処理の確定結果だけを使い、HP通知からの退避にも開始済み移動を含める。
                 if(pendingKnockback!=null&&value.DidStaggerAtHpFrameCommit&&!value.IsDead)knockback=pendingKnockback;
                 if(value.IsDead||!value.IsStaggered)knockback=null;
+                // 被弾姿勢から接地待機へ戻る境界だけ位相を再開する。受付と外力の時計は変えない。
+                if(wasStaggered&&!value.IsStaggered&&!value.IsDead&&Core.IsGrounded&&!Core.IsMoving)Core.RestartIdleMotion();
                 value.EndParalysisFrame(true);value.EndConfusionFrame(true);value.EndBlindnessFrame(true);value.PublishHpFrame();
             }
             if(value.IsDead){CancelChargeInput();bombs.Clear();ClearBombReleaseVisual();bombBlasts.Clear();}

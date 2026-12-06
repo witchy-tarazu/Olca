@@ -1921,6 +1921,19 @@ namespace Olca.Tests
                 s.TickTraversal(0);Assert.AreEqual(start+away*18000,s.Core.Position);
             }
         }
+        [TestCase(1,0)][TestCase(-1,0)][TestCase(1,1)][TestCase(1,-1)][TestCase(-1,1)][TestCase(-1,-1)]
+        public void 外界のけぞり復帰は待機先頭に戻り次の受付と向き直り反撃は維持する(int facing,int input)
+        {
+            using(var s=AnnexSword346(x:facing==1?21:23,facing:facing,stagger:18))using(var lease=s.AttachPresentation()){
+                s.EnableTrialNormalKick();Assert.IsTrue(s.SetTrialEnemyAttack(true,true));Knockback411Ticks(s,240);
+                Assert.AreEqual(70,s.Player.CurrentHp);Assert.AreEqual(18,s.Player.StaggerRemainingFrames);long frame=s.Core.Frame,x=s.Core.Position;
+                for(int n=1;n<=17;n++){s.TickTraversal(input);Assert.AreEqual(18-n,s.Player.StaggerRemainingFrames);Assert.AreEqual(facing,s.Core.Facing);Assert.IsFalse(s.CanPerformAttack);Assert.IsTrue(s.IsMovementLockedForNextFrame);}
+                Assert.AreEqual(x+(facing==1?-1:1)*18000,s.Core.Position);long pushed=s.Core.Position;
+                s.TickTraversal(input);Assert.AreEqual(frame+18,s.Core.Frame);Assert.IsFalse(s.Player.IsStaggered);Assert.AreEqual(pushed,s.Core.Position);Assert.AreEqual(facing,s.Core.Facing);Assert.IsFalse(s.Core.IsMoving);Assert.IsFalse(s.IsMovementLockedForNextFrame);Assert.IsFalse(s.CanPerformAttack,"解除tick自体の既存受付抑止を維持");Assert.AreEqual(0,s.Core.IdleFrame,"表示がのけぞりから待機へ戻る境界");
+                s.TickTraversal(input);Assert.AreEqual(frame+19,s.Core.Frame);Assert.AreEqual(input==0?facing:input,s.Core.Facing);Assert.AreEqual(input!=0,s.Core.IsMoving);Assert.AreEqual(input==0?1:0,s.Core.IdleFrame);Assert.IsTrue(s.CanPerformAttack);Assert.AreEqual(70,s.Player.CurrentHp);
+                Assert.IsTrue(s.ProcessCardUseInput(false,false,true,0,s.Core.Frame,out _));Assert.AreEqual(input==0?facing:input,s.NormalKick.AttackFacing);Assert.AreEqual(AttackReservationKind.None,s.PendingAttack);
+            }
+        }
         [TestCase(false)][TestCase(true)]
         public void 試用敵v2押戻しは左右の壁を通常コリジョンで越えない(bool left)
         {
