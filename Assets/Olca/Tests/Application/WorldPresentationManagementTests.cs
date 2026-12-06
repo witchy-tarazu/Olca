@@ -87,6 +87,21 @@ namespace Olca.Tests.Application
             var go=new GameObject("Camera",typeof(Camera));go.SetActive(false);go.GetComponent<Camera>().orthographic=true;int acquire=0,release=0;
             using(var world=Projection(go.GetComponent<Camera>(),()=>{acquire++;return new Release(()=>release++);}))try{world.Show();world.Show();world.Sync(6,0);var at=world.Layout.position;world.Sync(6,0);Assert.AreEqual(at,world.Layout.position);Assert.AreEqual(1,acquire);Assert.AreEqual(0,release);Assert.IsTrue(world.Layout.gameObject.activeSelf);world.Hide();world.Hide();Assert.AreEqual(1,release);Assert.IsFalse(world.Layout.gameObject.activeSelf);}finally{UnityEngine.Object.DestroyImmediate(go);}
         }
+        private sealed class CountedLease515:IDisposable{public int DisposeCalls;public void Dispose(){DisposeCalls++;}}
+        [TestCase(false)][TestCase(true)]
+        public void 外界515は先に破棄されたLayoutでも貸出を一度返して繰返し破棄できる(bool disposeFirst)
+        {
+            var go=new GameObject("ShutdownCamera",typeof(Camera));go.SetActive(false);go.GetComponent<Camera>().orthographic=true;var lease=new CountedLease515();int acquired=0;
+            var world=Projection(go.GetComponent<Camera>(),()=>{acquired++;return lease;});
+            try{
+                var shape=new GameObject("ShutdownShape",typeof(RectTransform),typeof(UnityEngine.UI.Image));shape.GetComponent<RectTransform>().sizeDelta=Vector2.one*108;world.Adopt(shape.transform);world.Show();world.Show();world.Sync(6,0);
+                var mesh=shape.GetComponentInChildren<MeshFilter>().sharedMesh;var material=world.Material;Assert.AreEqual(1,acquired);Assert.AreEqual(0,lease.DisposeCalls);Assert.IsTrue(mesh!=null&&material!=null);
+                UnityEngine.Object.DestroyImmediate(world.Layout.gameObject);Assert.IsTrue(world.Layout==null);
+                if(disposeFirst)Assert.DoesNotThrow(()=>world.Dispose());else Assert.DoesNotThrow(()=>world.Hide());
+                Assert.AreEqual(1,lease.DisposeCalls);Assert.IsFalse(world.IsVisible);Assert.DoesNotThrow(()=>world.Hide());Assert.DoesNotThrow(()=>world.Dispose());Assert.DoesNotThrow(()=>world.Dispose());Assert.AreEqual(1,lease.DisposeCalls);
+                Assert.IsTrue(mesh==null&&material==null,"worldが所有した描画資産も返す");
+            }finally{world.Dispose();UnityEngine.Object.DestroyImmediate(go);}
+        }
         [Test] public void 外界504の矩形壁クリップはCanvas外でも同じ端でUVを保ち切る()
         {
             var go=new GameObject("Camera",typeof(Camera));go.SetActive(false);go.GetComponent<Camera>().orthographic=true;

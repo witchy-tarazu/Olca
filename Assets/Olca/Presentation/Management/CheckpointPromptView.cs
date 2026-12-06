@@ -593,7 +593,14 @@ namespace Olca.Presentation.Exploration
         }
         public void CreateBackdrop(Color color){var go=new GameObject("OutsideWorldBackgroundColor",typeof(RectTransform),typeof(Image));go.transform.SetParent(layout,false);var image=go.GetComponent<Image>();image.color=color;image.raycastTarget=false;image.rectTransform.anchorMin=Vector2.zero;image.rectTransform.anchorMax=Vector2.one;image.rectTransform.offsetMin=image.rectTransform.offsetMax=Vector2.zero;Adopt(go.transform);}
         public void Show(){if(disposed)throw new ObjectDisposedException(nameof(OutsideWorldProjection504));if(showing)return;dungeonLease=suspendDungeon?.Invoke();showing=true;childVisible=false;layout.gameObject.SetActive(true);}
-        public void Hide(){if(!showing)return;showing=false;childVisible=false;layout.gameObject.SetActive(false);var lease=dungeonLease;dungeonLease=null;lease?.Dispose();}
+        public void Hide()
+        {
+            if(!showing)return;showing=false;childVisible=false;
+            // 終了時に表示rootが先に破棄されても、貸出は切り離して一度だけ返す。
+            var lease=dungeonLease;dungeonLease=null;
+            try{if(layout!=null)layout.gameObject.SetActive(false);}
+            finally{lease?.Dispose();}
+        }
         public void SetChildVisible(bool value){if(childVisible==value)return;childVisible=value;layout.gameObject.SetActive(IsVisible);if(IsVisible)Sync(center,vertical);}
         public void Adopt(Transform shape)
         {
