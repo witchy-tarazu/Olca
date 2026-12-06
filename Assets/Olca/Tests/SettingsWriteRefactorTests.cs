@@ -30,6 +30,27 @@ namespace Olca.Tests
         {
             var defaults=gamepad?UnityInputProvider.CreateDefaultGamepadProfile():UnityInputProvider.CreateDefaultKeyboardProfile();string device=gamepad?"gamepad":"keyboard";var rows=defaults.Bindings.Where(p=>p.Key.Action!="InteractionPrimary").ToDictionary(p=>p.Key,p=>p.Value);var jump=(device,gamepad?"outside":"exploration","JumpPrimary");rows[jump]=gamepad?"East":"Enter";var old=rows.ToArray();var migrated=UnityInputProvider.DecodeSelectionSlots(rows,gamepad);foreach(var row in old)Assert.AreEqual(row.Value,migrated.Bindings[row.Key]);Assert.IsNull(migrated.Bindings[(device,"outside","InteractionPrimary")]);
         }
+        [TestCase(false,false,false)] [TestCase(false,true,false)] [TestCase(true,false,false)] [TestCase(true,true,false)]
+        [TestCase(false,false,true)] [TestCase(false,true,true)]
+        public void 外界テンキーEnterは明示ジャンプ割当を互換調べるより優先し通常Enterと未割当互換を保つ(bool explicitJump,bool numpad,bool explicitInspect)
+        {
+            var keyboard=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>("OutsideEnterOwnership");
+            try {using(var input=new UnityInputProvider()) {
+                if(explicitJump){var edit=input.KeyboardProfile.BeginEdit();Assert.IsTrue(edit.TryAssign(("keyboard","exploration","JumpPrimary"),"NumpadEnter",out var error),error);Assert.IsTrue(input.TryRestoreKeyboardProfile(edit.Preview(),out error),error);}
+                if(explicitInspect){var edit=input.KeyboardProfile.BeginEdit();Assert.IsTrue(edit.TryAssign(("keyboard","outside","InteractionPrimary"),"NumpadEnter",out var error),error);Assert.IsTrue(input.TryRestoreKeyboardProfile(edit.Preview(),out error),error);}
+                input.GamepadContext=()=>"outside";input.GamepadGameplayActive=()=>true;input.StartEventCapture();
+                void State(params UnityEngine.InputSystem.Key[] keys){UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));UnityEngine.InputSystem.InputSystem.Update();}
+                State();var owner=new object();Assert.IsFalse(input.OutsideInteractionPressed(owner));input.CaptureTimestamped();
+                State(numpad?UnityEngine.InputSystem.Key.NumpadEnter:UnityEngine.InputSystem.Key.Enter);
+                var events=input.CaptureTimestamped();bool jump=events.Any(e=>e.Input?.JumpButtonDown==true);bool inspect=input.OutsideInteractionPressed(owner);
+                Assert.AreEqual(explicitJump&&numpad,jump,"timestamped jump edge");
+                Assert.IsTrue(events.Any(e=>e.Input?.MenuConfirmButtonDown==true),"Enter系のUI確認edgeは維持");
+                Assert.AreEqual(explicitInspect?numpad:!explicitJump||!numpad,inspect,"明示ジャンプのテンキーEnterでは調べるを発火しない");
+                Assert.IsFalse(input.OutsideInteractionPressed(owner),"inspect edgeは一度だけ");
+                State();input.CaptureTimestamped();
+            }} finally {UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);}
+        }
+
         [TestCase(false)] [TestCase(true)] public void 探索ジャンプと調べるは別押下で一回だけ受け付けDungeonのSpaceとメニュー取消を保持する(bool gamepad)
         {
             var device=gamepad?(UnityEngine.InputSystem.InputDevice)UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>():UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();

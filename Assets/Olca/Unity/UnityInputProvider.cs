@@ -523,7 +523,9 @@ namespace Olca.Unity
         }
         private bool IsOutsideInteractionControl(ButtonControl control)
         {
-            if(control.device is Keyboard keyboard&&control is KeyControl key&&KeyboardProfile.Bindings.TryGetValue(("keyboard","outside","InteractionPrimary"),out var bound)&&bound!=null){var assigned=System.Enum.Parse<Key>(bound);return key.keyCode==assigned||assigned==Key.Enter&&key.keyCode==Key.NumpadEnter;}
+            if(control.device is Keyboard keyboard&&control is KeyControl key&&KeyboardProfile.Bindings.TryGetValue(("keyboard","outside","InteractionPrimary"),out var bound)&&bound!=null){var assigned=System.Enum.Parse<Key>(bound);return key.keyCode==assigned||assigned==Key.Enter&&key.keyCode==Key.NumpadEnter&&
+                // 同時に使う別操作への明示割当を、Enter互換より優先する。保存行や直接割当は変えない。
+                !KeyboardProfile.Bindings.Any(binding=>binding.Value==nameof(Key.NumpadEnter)&&KeyboardProfile.Conflicts(binding.Key,("keyboard","outside","InteractionPrimary")));}
             return control.device is Gamepad pad&&pad.enabled&&!blockedGamepads.Contains(pad)&&GamepadProfile.Bindings.TryGetValue(("gamepad","outside","InteractionPrimary"),out var value)&&value!=null&&ReferenceEquals(control,pad[System.Enum.Parse<GamepadButton>(value)]);
         }
         private bool KeyHeld(Key key) => buttons.Any(pair => pair.Value && pair.Key is KeyControl control && control.keyCode == key);
