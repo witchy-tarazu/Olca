@@ -329,6 +329,25 @@ namespace Olca.Tests
             }finally{Object.DestroyImmediate(root);}
         }
 
+        [TestCase(1440f)][TestCase(1920f)]
+        public void 射程517は開いたまま穴の条件を案内し復旧と開閉でも消費しない(float width)
+        {
+            var root=new GameObject("BombHoleGuide",typeof(RectTransform));((RectTransform)root.transform).sizeDelta=new Vector2(width,1080);
+            var card=Create("bomb",CardSeries.Bomb);var player=new PlayerCharacter(100,new Olca.Core.Domain.Vector2Int(0,0));var enemy=new Enemy("e","e",100,ElementType.None,new Olca.Core.Domain.Vector2Int(4,0));
+            var battle=new BattleSystem(player,new List<Enemy>{enemy},new Deck(new List<Card>{card}));battle.CardUsage.EnqueueCards(new List<Card>{card});
+            try{
+                var flags=BindingFlags.Instance|BindingFlags.NonPublic;var gridObj=new GameObject("Grid",typeof(Olca.Presentation.Field.WorldBattleGridView));gridObj.transform.SetParent(root.transform,false);var grid=gridObj.GetComponent<Olca.Presentation.Field.WorldBattleGridView>();grid.GetType().GetMethod("Awake",flags).Invoke(grid,null);grid.Show(battle.Field,0);grid.BindTelegraphs(battle);
+                var view=root.AddComponent<Olca.Presentation.Battle.BattleView>();var type=view.GetType();type.GetField("battleSystem",flags).SetValue(view,battle);type.GetField("rangeGuideGrid",flags).SetValue(view,grid);var refresh=type.GetMethod("RefreshNextCard",flags);refresh.Invoke(view,null);
+                var button=root.GetComponentsInChildren<Button>(true).Single(x=>x.name=="CardRangeGuide");var label=root.GetComponentsInChildren<Text>(true).Single(x=>x.name=="NextBattleCardLabel");var tile=new Olca.Core.Domain.Vector2Int(3,0);button.onClick.Invoke();var marker=grid.transform.Find("PlayerCardRange_3/Landing").gameObject;
+                Assert.IsTrue(marker.activeInHierarchy);StringAssert.DoesNotContain("チャクダンサキはアナ",label.text);
+                battle.Field.ChangePanelType(tile,Olca.Core.Domain.PanelType.Hole);refresh.Invoke(view,null);Assert.IsFalse(marker.activeInHierarchy);StringAssert.Contains("（イマのチャクダンサキはアナ）",label.text);StringAssert.DoesNotContain("バンメンガイ",label.text);
+                battle.Field.ChangePanelType(tile,Olca.Core.Domain.PanelType.Normal);refresh.Invoke(view,null);Assert.IsTrue(marker.activeInHierarchy);StringAssert.DoesNotContain("チャクダンサキはアナ",label.text);
+                player.MoveTo(new Olca.Core.Domain.Vector2Int(3,0));refresh.Invoke(view,null);StringAssert.Contains("（チャクダンはバンメンガイ）",label.text);StringAssert.DoesNotContain("チャクダンサキはアナ",label.text);Assert.IsFalse(marker.activeInHierarchy);
+                player.MoveTo(new Olca.Core.Domain.Vector2Int(0,0));battle.Field.ChangePanelType(tile,Olca.Core.Domain.PanelType.Hole);refresh.Invoke(view,null);button.onClick.Invoke();StringAssert.DoesNotContain("チャクダンサキはアナ",label.text);Assert.IsFalse(marker.activeInHierarchy);button.onClick.Invoke();StringAssert.Contains("チャクダンサキはアナ",label.text);
+                Assert.AreSame(card,battle.CardUsage.CurrentCard);Assert.AreEqual(1,battle.CardUsage.RemainingCount);Assert.AreEqual(0,battle.LogicalFrame);Assert.AreEqual(100,player.CurrentHp);Assert.AreEqual(100,enemy.CurrentHp);
+            }finally{Object.DestroyImmediate(root);}
+        }
+
         [TestCase("sword",0,1,-1)][TestCase("sword",4,5,-1)][TestCase("sword",5,-1,-1)]
         [TestCase("bomb",0,2,3)][TestCase("bomb",2,4,5)][TestCase("bomb",3,-1,6)][TestCase("bomb",5,-1,8)]
         public void 射程425の目安は通常対象規則と盤面外着弾に従い消費しない(string id,int source,int firstTile,int landingX)

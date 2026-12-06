@@ -88,7 +88,7 @@ namespace Olca.Presentation.Battle
             }
             if(rangeGuideGrid!=null){rangeGuideOwner=battleSystem;rangeGuideGrid.SetCardPreviewRequested(rangeGuideOwner,rangeGuideRequested);}
             rangeGuideCaption.text=rangeGuideRequested?"シャテイ（カリ）\nトジル":"シャテイ（カリ）\nカクニン";
-            if(rangeGuideRequested){battleSystem.CardUsage.TryPreviewCurrentCard(out var guideTiles,out var landing);rangeGuideCaption.text=landing.HasValue?"チャクダン"+(landing.Value.X-battleSystem.Player.GridPosition.X)+"マスサキ\nトジル（カリ）":(guideTiles.Count>0?"シャテイ"+(guideTiles[0].X-battleSystem.Player.GridPosition.X)+"マス":"バンメンガイ")+"\nトジル（カリ）";nextCardLabel.text+="\nミズイロ＝メヤス / タテセン＝チャクダン\nイマのイチ・メイチュウホショウなし";if(landing.HasValue&&!battleSystem.Field.IsInBounds(landing.Value))nextCardLabel.text+="（チャクダンはバンメンガイ）";}
+            if(rangeGuideRequested){battleSystem.CardUsage.TryPreviewCurrentCard(out var guideTiles,out var landing);rangeGuideCaption.text=landing.HasValue?"チャクダン"+(landing.Value.X-battleSystem.Player.GridPosition.X)+"マスサキ\nトジル（カリ）":(guideTiles.Count>0?"シャテイ"+(guideTiles[0].X-battleSystem.Player.GridPosition.X)+"マス":"バンメンガイ")+"\nトジル（カリ）";nextCardLabel.text+="\nミズイロ＝メヤス / タテセン＝チャクダン\nイマのイチ・メイチュウホショウなし";if(landing.HasValue){if(!battleSystem.Field.IsInBounds(landing.Value))nextCardLabel.text+="（チャクダンはバンメンガイ）";else if(battleSystem.Field.IsHole(landing.Value))nextCardLabel.text+="（イマのチャクダンサキはアナ）";}}
             ((RectTransform)nextCardLabel.transform.parent).sizeDelta=new Vector2(520,rangeGuideRequested?115:82);
         }
         // 使用キューは変更せず、次に出るカードだけを毎描画で読み取る。
