@@ -108,6 +108,42 @@ namespace Olca.Tests.Application
                 int chosen=-1;f.View.ConfigureChoices(new[]{"Normal","Trial"},0,i=>{chosen=i;return true;});Assert.IsTrue(OpenPc(f,Pc(direction:Vector2.down)));Assert.AreEqual(1,f.View.SelectedChoice);f.View.TickPc(Pc(direction:Vector2.up,keyChanged:true,keyOrder:1));Assert.AreEqual(0,f.View.SelectedChoice);f.View.TickPc(Pc(enter:true));Assert.AreEqual(0,chosen);Assert.IsFalse(f.View.IsOpen);
             }
         }
+        [TestCase(0)][TestCase(1)][TestCase(2)]
+        public void Padホイールは短い決定と決定時の方向を更新内の順序で保持する(int order)
+        {
+            var pad=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>("WheelOrderedPad");
+            using(var f=new Fixture())using(var provider=new Olca.Unity.UnityInputProvider())try{
+                provider.GamepadContext=()=>"outside";provider.OutsidePadWheelInputOwned=()=>f.View.IsOpen;provider.StartEventCapture();
+                void Queue(Vector2 direction,bool decide=false){var state=new UnityEngine.InputSystem.LowLevel.GamepadState{leftStick=direction}.WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);if(decide)state=state.WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South);UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad,state);}
+                void Pump(){bool found=provider.ReadOutsideWheel(pad.deviceId,out _,out var held,out var decide,out var direction);if(found)foreach(var sample in provider.ReadOutsideWheelSamples(pad.deviceId)){if(!f.View.IsOpen)break;f.View.Tick(sample.Held,sample.Confirm,sample.Direction);}if(f.View.IsOpen)f.View.Tick(found&&held,decide,direction);}
+                int calls=0,chosen=-1;f.View.ConfigureChoices(new[]{"Normal","Trial"},0,i=>{calls++;chosen=i;return true;});
+                Queue(order==2?Vector2.up:Vector2.down);UnityEngine.InputSystem.InputSystem.Update();Assert.IsTrue(f.Open(direction:order==2?Vector2.up:Vector2.down));
+                Queue(order==2?Vector2.up:Vector2.down,true);
+                if(order==1)Queue(Vector2.down);if(order==2)Queue(Vector2.down,true);
+                UnityEngine.InputSystem.InputSystem.Update();Pump();
+                Assert.AreEqual(1,calls,"短いAも一度だけ確定");Assert.AreEqual(order==2?0:1,chosen,"Aを押した時点の選択");Assert.IsFalse(f.View.IsOpen);Pump();Assert.AreEqual(1,calls);
+            }finally{UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad,new UnityEngine.InputSystem.LowLevel.GamepadState());UnityEngine.InputSystem.InputSystem.Update();UnityEngine.InputSystem.InputSystem.RemoveDevice(pad);}
+        }
+        [TestCase(0)][TestCase(1)][TestCase(2)][TestCase(3)][TestCase(4)][TestCase(5)]
+        public void Padホイールの順序入力は初期保持取消別Padとsnapshotを越えて確定しない(int mode)
+        {
+            var pad=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>("WheelGuardsPad");var other=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>("WheelOtherPad");
+            using(var f=new Fixture())using(var provider=new Olca.Unity.UnityInputProvider())try{
+                provider.GamepadContext=()=>"outside";provider.OutsidePadWheelInputOwned=()=>f.View.IsOpen;provider.StartEventCapture();
+                void Queue(UnityEngine.InputSystem.Gamepad device,bool held,bool decide,bool back=false){var state=new UnityEngine.InputSystem.LowLevel.GamepadState{leftStick=Vector2.down};if(held)state=state.WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);if(decide)state=state.WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South);if(back)state=state.WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.East);UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,state);}
+                void Pump(){bool found=provider.ReadOutsideWheel(pad.deviceId,out _,out var held,out var decide,out var direction);var samples=provider.ReadOutsideWheelSamples(pad.deviceId);if(found)foreach(var sample in samples){if(!f.View.IsOpen)break;f.View.Tick(sample.Held,sample.Confirm,sample.Direction);}if(f.View.IsOpen)f.View.Tick(found&&held,decide,direction);}
+                int calls=0;f.View.ConfigureChoices(new[]{"Normal","Trial"},0,i=>{calls++;return true;});Queue(pad,true,mode==0);UnityEngine.InputSystem.InputSystem.Update();Assert.IsTrue(f.Open(confirm:mode==0,direction:Vector2.down));
+                if(mode==0)Queue(pad,true,true);
+                if(mode==1)Queue(pad,true,false,true);
+                if(mode==2){Queue(pad,false,false);Queue(pad,false,true);}
+                if(mode==3){Queue(other,true,true);Queue(pad,true,false);}
+                if(mode==4){Queue(pad,true,true);Queue(pad,true,false);}
+                if(mode==5)Queue(pad,true,true);
+                UnityEngine.InputSystem.InputSystem.Update();if(mode==4)provider.QueueSnapshot();if(mode==5)UnityEngine.InputSystem.InputSystem.DisableDevice(pad);Pump();
+                Assert.AreEqual(0,calls);Assert.AreEqual(mode!=2&&mode!=5,f.View.IsOpen);Assert.AreEqual(f.View.IsOpen,f.Paused);Assert.AreEqual(0,provider.ReadOutsideWheelSamples(pad.deviceId).Length);
+                if(f.View.IsOpen){Queue(pad,false,false);UnityEngine.InputSystem.InputSystem.Update();Pump();Assert.IsFalse(f.View.IsOpen);Assert.AreEqual(0,calls);}
+            }finally{if(!pad.enabled)UnityEngine.InputSystem.InputSystem.EnableDevice(pad);UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad,new UnityEngine.InputSystem.LowLevel.GamepadState());UnityEngine.InputSystem.InputSystem.QueueStateEvent(other,new UnityEngine.InputSystem.LowLevel.GamepadState());UnityEngine.InputSystem.InputSystem.Update();UnityEngine.InputSystem.InputSystem.RemoveDevice(pad);UnityEngine.InputSystem.InputSystem.RemoveDevice(other);}
+        }
         [TestCase(0)][TestCase(1)][TestCase(2)][TestCase(3)]
         public void PCホイールは同更新の方向決定解放と取消を受信順に処理する(int order)
         {

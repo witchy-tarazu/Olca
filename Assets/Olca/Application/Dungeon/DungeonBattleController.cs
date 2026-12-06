@@ -707,7 +707,12 @@ namespace Olca.Application.Dungeon
             bool found=inputProvider.ReadOutsideWheel(same&&outsideWheel?.IsOpen==true&&outsideWheelInputOwner==OutsideWheelInputOwner.Pad?outsideWheelPad:-1,out var pad,out var held,out var decide,out var stick);
             bool edge=SampleOutsideWheelOpen(context,held);
             var pc=inputProvider.ReadOutsidePcWheel(context,outsideWheel?.IsOpen==true&&outsideWheelInputOwner==OutsideWheelInputOwner.Pc?outsideWheelKeyboard:-1,out var keyboard);
-            if(outsideWheel?.IsOpen==true){if(outsideWheelInputOwner==OutsideWheelInputOwner.Menu||outsideWheelInputOwner==OutsideWheelInputOwner.Hud){if(outsideWheelInputOwner==OutsideWheelInputOwner.Hud&&pc.ToggleDown)outsideWheel.Abort();else outsideWheel.RefreshMenu();return;}if(outsideWheelInputOwner==OutsideWheelInputOwner.Pc)outsideWheel.TickPc(pc);else outsideWheel.Tick(found&&held,decide,stick);return;}
+            if(outsideWheel?.IsOpen==true){if(outsideWheelInputOwner==OutsideWheelInputOwner.Menu||outsideWheelInputOwner==OutsideWheelInputOwner.Hud){if(outsideWheelInputOwner==OutsideWheelInputOwner.Hud&&pc.ToggleDown)outsideWheel.Abort();else outsideWheel.RefreshMenu();return;}if(outsideWheelInputOwner==OutsideWheelInputOwner.Pc)outsideWheel.TickPc(pc);else{
+                var samples=inputProvider.ReadOutsideWheelSamples(outsideWheelPad);
+                // 切断時は古い決定より取消を優先。生存中はA時点の方向から順番に適用する。
+                if(found)foreach(var sample in samples){if(!outsideWheel.IsOpen)break;outsideWheel.Tick(sample.Held,sample.Confirm,sample.Direction);}
+                if(outsideWheel.IsOpen)outsideWheel.Tick(found&&held,decide,stick);
+            }return;}
             bool pcOpen=pc.ToggleDown&&pc.KeyboardAvailable;
             // 同時開始も既存の最後に使った入力機器に従う。表示中は開始した入力方式を固定する。
             if(edge&&pcOpen&&InputGuideActivity.Current==InputGuideDevice.Gamepad)pcOpen=false;
@@ -2516,6 +2521,7 @@ namespace Olca.Application.Dungeon
             inputProvider.GamepadGameplayActive=()=>(pairBinding445?.IsOpen==true&&!pairPaused445&&applicationFocused)||(outsideExploration?.IsOpen==true&&CustomizationUiLive&&!IsUserPaused&&!GameplayPause.InputBlocked&&!DialogueOpen&&gameSystem.Dialogs.ActiveCount==0)||(manager!=null&&!clearReturnVisible&&!DialogueOpen&&!IsUserPaused&&!awaitingCheckpointChoice&&!manager.Dungeon.IsCheckpointBlocked&&manager.Dungeon.ActiveVisit==null&&
                 (manager.CurrentPhase==GamePhase.Dungeon||manager.CurrentPhase==GamePhase.Battle&&battleFieldReady&&!manager.CurrentBattle.IsPaused));
             inputProvider.OutsidePcWheelInputOwned=()=>outsideWheelInputOwner==OutsideWheelInputOwner.Pc&&outsideWheel?.IsOpen==true&&outsideExploration?.IsOpen==true;
+            inputProvider.OutsidePadWheelInputOwned=()=>outsideWheelInputOwner==OutsideWheelInputOwner.Pad&&outsideWheel?.IsOpen==true&&outsideExploration?.IsOpen==true;
             inputProvider.GamepadContext=()=>OutsideRouteBusy?"outside":manager?.CurrentPhase==GamePhase.Dungeon?"exploration":"battle";
             inputProvider.GamepadPauseAvailable=()=>(pairBinding445?.IsOpen==true)||manager!=null&&(!IsUserPaused||IsExplorationResumeCounting)&&((outsideExploration?.IsOpen==true&&gameSystem.Dialogs.ActiveCount==0)||(!clearReturnVisible&&!DialogueOpen&&!awaitingCheckpointChoice&&!manager.Dungeon.IsCheckpointBlocked&&manager.Dungeon.ActiveVisit==null&&(manager.CurrentPhase==GamePhase.Dungeon||manager.CurrentPhase==GamePhase.Battle&&!manager.CurrentBattle.CustomScreen.IsOpen)));
             gamepadSettings=gameSystemSession?.Storage.Gamepad ?? new GamepadBindingFileStore(gameplaySettingsDirectoryOverride??System.IO.Path.Combine(UnityEngine.Application.persistentDataPath,"Olca","settings"));

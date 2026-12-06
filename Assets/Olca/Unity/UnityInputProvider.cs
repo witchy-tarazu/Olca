@@ -408,7 +408,7 @@ namespace Olca.Unity
         }
         public void Dispose()
         {
-            outsideInteractionPending=false;outsideInteractionContext=null;pcWheelKeys.Clear();pcWheelEvents.Clear();pcWheelMouse=null;pcWheelContext=null;pcWheelClick=false;OutsidePcWheelInputOwned=null;
+            outsideInteractionPending=false;outsideInteractionContext=null;pcWheelKeys.Clear();pcWheelEvents.Clear();pcWheelMouse=null;pcWheelContext=null;pcWheelClick=false;OutsidePcWheelInputOwned=null;OutsidePadWheelInputOwned=null;padWheelSamples.Clear();
             if (!capturing) return;
             InputSystem.onAfterUpdate -= FinishFocusResnapshot; InputSystem.onEvent -= CaptureEvent; InputSystem.onDeviceChange -= DeviceChanged;
 #if UNITY_EDITOR
@@ -436,7 +436,7 @@ namespace Olca.Unity
         }
         public void QueueSnapshot()
         {
-            gamepadPausePending=false;outsideInteractionPending=false;
+            gamepadPausePending=false;outsideInteractionPending=false;padWheelSamples.Clear();
             SnapshotTouches(); blockedGamepads.RemoveWhere(d=>!InputSystem.devices.Contains(d));buttons.Clear(); sticks.Clear();
             foreach (var device in InputSystem.devices.Where(d=>d.enabled))
             {
@@ -541,6 +541,33 @@ namespace Olca.Unity
             if(GamepadProfile.Bindings.TryGetValue(("gamepad","menu","Decide"),out var decide)&&decide!=null)confirm=pad[System.Enum.Parse<GamepadButton>(decide)].isPressed;
             return true;
         }
+        public readonly struct OutsidePadWheelSample
+        {
+            public readonly int DeviceId;
+            public readonly bool Held,Confirm;
+            public readonly Vector2 Direction;
+            public OutsidePadWheelSample(int deviceId,bool held,bool confirm,Vector2 direction){DeviceId=deviceId;Held=held;Confirm=confirm;Direction=direction;}
+        }
+        public System.Func<bool> OutsidePadWheelInputOwned {get;set;}
+        private readonly List<OutsidePadWheelSample> padWheelSamples=new List<OutsidePadWheelSample>();
+        // 表示中だけイベント時点の選択を保持する。開く前のA保持や別Padは決定へ流さない。
+        private void CapturePadWheelInput(InputEventPtr evt,InputDevice device)
+        {
+            if(!OutsideGamepad||OutsidePadWheelInputOwned?.Invoke()!=true){padWheelSamples.Clear();return;}
+            if(!(device is Gamepad pad)||!pad.enabled)return;
+            if(!GamepadProfile.Bindings.TryGetValue(("gamepad","outside","WheelPrimary"),out var wheel)||wheel==null)return;
+            bool held=buttons.TryGetValue(pad[System.Enum.Parse<GamepadButton>(wheel)],out var level)&&level;
+            bool confirm=false;
+            if(GamepadProfile.Bindings.TryGetValue(("gamepad","menu","Decide"),out var decide)&&decide!=null)confirm=buttons.TryGetValue(pad[System.Enum.Parse<GamepadButton>(decide)],out var value)&&value;
+            var direction=pad.leftStick.ReadValue();
+            if(pad.leftStick.ReadValueFromEvent(evt,out Vector2 atEvent))direction=atEvent;
+            padWheelSamples.Add(new OutsidePadWheelSample(pad.deviceId,held,confirm,direction));
+        }
+        public OutsidePadWheelSample[] ReadOutsideWheelSamples(int deviceId)
+        {
+            var result=OutsideGamepad&&OutsidePadWheelInputOwned?.Invoke()==true?padWheelSamples.Where(v=>v.DeviceId==deviceId).ToArray():System.Array.Empty<OutsidePadWheelSample>();
+            padWheelSamples.Clear();return result;
+        }
         private bool OutsideGamepad => GamepadContext?.Invoke()=="outside";
         private bool TraversalHeld(string action)=>Held("exploration",action)||PadActionHeld(OutsideGamepad?"outside":"exploration",action);
         private Olca.Core.Logic.Integration.LogicalInput BuildState()
@@ -605,6 +632,7 @@ namespace Olca.Unity
             // DungeonのEscapeも停止中メニューと同じedge経路へ渡す。外界は既存の専用所有者に任せる。
             if(((device is Gamepad&&!pauseBefore&&PadActionHeld(padContext,"Pause"))||(device is Keyboard&&padContext!="outside"&&!escape&&KeyHeld(Key.Escape)))&&GamepadPauseAvailable?.Invoke()==true)gamepadPausePending=true;
             CapturePcWheelInput(evt,device,selectionPresses);
+            CapturePadWheelInput(evt,device);
             if(OutsideGamepad&&!GameplayPause.InputBlocked&&GamepadGameplayActive?.Invoke()==true&&selectionPresses.Any(IsOutsideInteractionControl))outsideInteractionPending=true;
             var next = BuildState();
             // タッチの短い押下/取消はキーボードの立ち上がりと独立に併合する。
