@@ -352,17 +352,42 @@ namespace Olca.Presentation.CustomScreen
         private BattleSystem inspectionBattle;
         private readonly List<RaycastResult> outsideTapHits = new List<RaycastResult>();
 
+        private readonly Queue<(Vector2 start,Vector2 end)> completedCustomTaps = new Queue<(Vector2,Vector2)>();
+        private UnityEngine.InputSystem.Controls.TouchControl customTapTouch;
+        private UnityEngine.InputSystem.LowLevel.IInputStateChangeMonitor customTapMonitor;
+        private void RefreshCustomTapCapture()
+        {
+            if (UnityEngine.InputSystem.LowLevel.InputState.currentUpdateType != UnityEngine.InputSystem.LowLevel.InputUpdateType.Dynamic) return;
+            completedCustomTaps.Clear();
+            var current=Touchscreen.current?.primaryTouch;
+            if (current==customTapTouch) return;
+            StopCustomTapMonitor();
+            customTapTouch=current;
+            if(current!=null) customTapMonitor=UnityEngine.InputSystem.LowLevel.InputState.AddChangeMonitor(current.tap,(control,time,eventPtr,index)=>{
+                // tapの瞬間のphaseと座標を同じ状態変更から取得する。後続接触の状態を読まない。
+                if(eventPtr.valid && IsCustomPadUiActive() && current.tap.isPressed && current.phase.ReadValue()==UnityEngine.InputSystem.TouchPhase.Ended)
+                    completedCustomTaps.Enqueue((current.startPosition.ReadValue(),current.position.ReadValue()));
+            });
+        }
+        private void StopCustomTapMonitor()
+        {
+            if(customTapMonitor!=null && customTapTouch?.device.added==true)
+                UnityEngine.InputSystem.LowLevel.InputState.RemoveChangeMonitor(customTapTouch.tap,customTapMonitor);
+            customTapMonitor=null;customTapTouch=null;completedCustomTaps.Clear();
+        }
         private bool HandleCustomTap()
         {
-            var touch = Touchscreen.current?.primaryTouch;
-            // tapは押し始めから読み、初回の短いpress/releaseも追跡する。Canceledは受理しない。
-            if (touch == null || !touch.tap.wasPressedThisFrame || touch.phase.ReadValue() != UnityEngine.InputSystem.TouchPhase.Ended ||
-                !IsCustomPadUiActive() || handAnimating || DetailsInputBlocked ||
+            if (!IsCustomPadUiActive() || handAnimating || DetailsInputBlocked ||
                 (customizeModeView != null && customizeModeView.IsActive))
-                return false;
-
-            var start = touch.startPosition.ReadValue();
-            var end = touch.position.ReadValue();
+            { completedCustomTaps.Clear(); return false; }
+            while(completedCustomTaps.Count>0){
+                var tap=completedCustomTaps.Dequeue();
+                if(HandleCompletedCustomTap(tap.start,tap.end)){completedCustomTaps.Clear();return true;}
+            }
+            return false;
+        }
+        private bool HandleCompletedCustomTap(Vector2 start,Vector2 end)
+        {
             var battleView = GetComponentInParent<Olca.Presentation.Battle.BattleView>();
             if (battleView != null && battleView.ContainsPlayerStatusPoint(start) &&
                 battleView.ContainsPlayerStatusPoint(end))
@@ -532,6 +557,9 @@ namespace Olca.Presentation.CustomScreen
         private void ResetCustomPad(bool resetFocus=true){foreach(var hold in touchDetailHolds)hold.CancelPress();padViewVersion++;gamepadInput?.Reset();if(resetFocus)padTransformationIndex=-1;ClosePadDetails();SetScreenVisibility(true);}
         private void OnEnable()
         {
+            InputSystem.onBeforeUpdate-=RefreshCustomTapCapture;
+            InputSystem.onBeforeUpdate+=RefreshCustomTapCapture;
+            RefreshCustomTapCapture();
             Canvas.preWillRenderCanvases+=RefreshKana;
             if(customScreen!=null&&customScreen.IsOpen){
                 Olca.Unity.BattleVisualClock.SetPaused(this,true);
@@ -751,7 +779,7 @@ namespace Olca.Presentation.CustomScreen
             RefreshCardDescription();
             if(detailsDialog!=null)detailsDialog.ConfigureLayout(narrowLayoutAmount,!isScreenVisible);
         }
-        private void OnDisable(){StopHandPresentation();Canvas.preWillRenderCanvases-=RefreshKana;ResetCustomPad();Olca.Unity.BattleVisualClock.SetPaused(this,false);}
+        private void OnDisable(){InputSystem.onBeforeUpdate-=RefreshCustomTapCapture;StopCustomTapMonitor();StopHandPresentation();Canvas.preWillRenderCanvases-=RefreshKana;ResetCustomPad();Olca.Unity.BattleVisualClock.SetPaused(this,false);}
         private bool HandleCustomGamepad()
         {
             if(gamepadInput==null)return false;var commands=gamepadInput.Read();
