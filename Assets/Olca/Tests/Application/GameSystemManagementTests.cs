@@ -744,6 +744,26 @@ namespace Olca.Tests.Application
                 var state=Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(model.Core.CaptureState());binding.View.Render();CollectionAssert.AreEqual(state,Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(model.Core.CaptureState()));model.TickTraversal(0);binding.View.Render();Assert.AreEqual(polished?1:12+duration,model.Core.IdleFrame);
             }
         }
+        [TestCase(1,true)][TestCase(-1,true)][TestCase(1,false)][TestCase(-1,false)]
+        public async Task 外界ソードの光は初回の段階生成でも同時生成でも実world軌跡の背後に描く(int facing,bool sequential)
+        {
+            var helper=typeof(Olca.Tests.ExplorationResumeCountdownTests).GetMethod("AnnexSword346",BindingFlags.Static|BindingFlags.NonPublic);
+            using(var model=(Olca.Core.Logic.Integration.OutsideExplorationSession)helper.Invoke(null,new object[]{"sword",21,facing,false,0L,60000000L,1800000L,18})){
+                var cameraObject=new GameObject("SwordWorldCamera",typeof(Camera));var camera=cameraObject.GetComponent<Camera>();camera.orthographic=true;camera.enabled=false;
+                try{
+                    Task<GameObject> Factory(CancellationToken ct){var go=Olca.Presentation.Exploration.OutsideExplorationView.Create(host.transform,resources.GetShared<Font>("OlcaUI/MenuText"),resources);go.GetComponent<Olca.Presentation.Exploration.OutsideExplorationView>().ConfigureWorldPresentation(camera,()=>null);return Task.FromResult(go);}
+                    using(var binding=new OutsideExplorationPresentationBinding(views,model,Factory,()=>true,()=>{},trialRoute:()=>true)){
+                        Assert.IsTrue((await binding.OpenAsync()).Succeeded);var view=binding.View;view.Render();Assert.IsTrue(model.TryUseSelectedCard(model.Cards.SelectedCard,model.Cards.HandRevision,out var error),error);
+                        if(sequential){view.Render();Assert.IsFalse(view.GetComponentsInChildren<Image>(true).Any(i=>i.name=="OutsideAuthoredSwordLight"));}
+                        for(int n=0;n<8;n++){model.TickTraversal(0);if(sequential)view.Render();}view.Render();view.Render();
+                        var projection=(Olca.Presentation.Exploration.OutsideWorldProjection504)typeof(Olca.Presentation.Exploration.OutsideExplorationView).GetField("worldProjection",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(view);projection.Sync(15,0);
+                        var trail=projection.Layout.GetComponentsInChildren<MeshRenderer>(true).Single(x=>x.name=="OutsideSwordSpriteTrailWorldMesh");var light=projection.Layout.GetComponentsInChildren<MeshRenderer>(true).Single(x=>x.name=="OutsideAuthoredSwordLightWorldMesh");
+                        Assert.IsTrue(trail.enabled);Assert.IsTrue(light.enabled);Assert.AreSame(trail.transform.parent.parent,light.transform.parent.parent);Assert.IsNull(light.GetComponentInParent<Canvas>());Assert.Less(light.sortingOrder,trail.sortingOrder,"生成時刻にかかわらず光を軌跡の後ろに置く");
+                        var before=Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(model.Core.CaptureState());int remaining=model.Cards.RemainingCount,hp=model.TrialTarget.CurrentHp,order=light.sortingOrder;view.Render();projection.Sync(15,0);Assert.AreEqual(order,light.sortingOrder);CollectionAssert.AreEqual(before,Olca.Core.Logic.Dungeon.PortableCheckpointJson.Serialize(model.Core.CaptureState()));Assert.AreEqual(remaining,model.Cards.RemainingCount);Assert.AreEqual(hp,model.TrialTarget.CurrentHp);
+                    }
+                }finally{UnityEngine.Object.DestroyImmediate(cameraObject);}
+            }
+        }
         [TestCase(false)][TestCase(true)] public async Task 改善カードのソード表示は振りかぶり連番と独立した四コマ斬撃を論理時計で切り替える(bool otherStyle)
         {
             var model=system.OutsideExploration;model.TryInitializePlayer(()=>new Olca.Core.Domain.PlayerCharacter(100));if(otherStyle)model.Player.SetDepartureStyle(new Olca.Core.Domain.DepartureStyleDefinition("other-style","fixture",null));var source=new Olca.Application.Battle.SimpleCardFactory().CreateStarterDeck().GetAllCards().ToArray();Assert.IsTrue(model.TryInitializeCards(source,source.GroupBy(c=>(c.Id,c.ExceedLevel)).ToDictionary(g=>g.Key,g=>g.Count()),new Olca.Core.Logic.Battle.SeededBattleRandom(317),out _));for(int n=0;n<100&&!model.Cards.Hand.Any(c=>c.Id=="sword");n++)model.Cards.Reload();model.Cards.TrySelect(model.Cards.Hand.ToList().FindIndex(c=>c.Id=="sword"));model.EnableTrialCardPolish();
