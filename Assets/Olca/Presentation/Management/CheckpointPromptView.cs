@@ -393,7 +393,7 @@ namespace Olca.Presentation.Exploration
             }
             for(int slot=0;slot<handButtons.Length;slot++){
                 handNames[slot].gameObject.SetActive(!editingLocation);handCosts[slot].gameObject.SetActive(!editingLocation);handIcons[slot].gameObject.SetActive(!editingLocation);handButtons[slot].gameObject.SetActive(cards!=null&&!editingLocation);handButtons[slot].interactable=cards!=null&&slot<cards.Hand.Count&&!editingLocation&&CanPlay;
-                handSelectionMarks[slot].gameObject.SetActive(cards!=null&&!editingLocation&&cards.SelectedIndex==slot);
+                handSelectionMarks[slot].gameObject.SetActive(cards!=null&&!editingLocation&&slot<cards.Hand.Count&&cards.SelectedIndex==slot);
             }
             var gauge=core.CardGauge;
             if(lastGaugeUnits!=gauge.CurrentUnits||lastGaugeMaximum!=gauge.MaximumUnits){lastGaugeUnits=gauge.CurrentUnits;lastGaugeMaximum=gauge.MaximumUnits;gaugeLabel.text=FormatCardGauge(gauge);gaugeFill.sizeDelta=new Vector2(396*(gauge.CurrentUnits/(float)gauge.MaximumUnits),6);}

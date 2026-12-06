@@ -2715,6 +2715,24 @@ namespace Olca.Tests.Application
             }finally{activity.SetValue(null,priorDevice);active.SetValue(null,priorActive);version.SetValue(null,priorVersion);}
         }
 
+        [TestCase(1920f)][TestCase(1440f)] public async Task 外界518は山札切れの残手札だけを選択表示し空枠を選択中に見せない(float width)
+        {
+            ((RectTransform)host.transform).sizeDelta=new Vector2(width,1080);var model=system.OutsideExploration;model.TryInitializePlayer(()=>new Olca.Core.Domain.PlayerCharacter(100));
+            // 表示の単位fixtureは既存の初回20枚登録。通常Playerの30枚消費とは分ける。
+            var source=Enumerable.Range(0,20).Select(i=>new Olca.Core.Domain.Card("empty518-"+i,"fixture",1,Olca.Core.Domain.CardRarity.Normal,Olca.Core.Domain.CardCategory.Attack,Olca.Core.Domain.ElementType.None,Olca.Core.Domain.CardSeries.None,0,"")).ToArray();
+            Assert.IsTrue(model.TryInitializeCards(source,source.ToDictionary(c=>(c.Id,c.ExceedLevel),c=>1),new Olca.Core.Logic.Battle.SeededBattleRandom(518),out _));var cards=model.Cards;
+            Func<CancellationToken,Task<GameObject>> factory=ct=>Task.FromResult(Olca.Presentation.Exploration.OutsideExplorationView.Create(host.transform,Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),resources));
+            using(var binding=new OutsideExplorationPresentationBinding(views,model,factory,()=>true,()=>{})){
+                Assert.IsTrue((await binding.OpenAsync()).Succeeded);var view=binding.View;void Consume(){Assert.IsTrue(cards.TryConsumeSelected(cards.SelectedCard,cards.HandRevision,model.Core.CardGauge,out _));}GameObject Mark(int i)=>view.transform.Find("OutsideHandButton"+i+"/OutsideHandSelected"+i).gameObject;
+                for(int i=0;i<17;i++)Consume();view.Render();Assert.AreEqual(0,cards.RemainingCount);Assert.AreEqual(3,cards.Hand.Count);Assert.IsTrue(Mark(0).activeInHierarchy);
+                Consume();Consume();view.Render();Assert.AreEqual(1,cards.Hand.Count);Assert.IsTrue(Mark(0).activeInHierarchy);Assert.IsFalse(Mark(1).activeInHierarchy);Assert.IsFalse(Mark(2).activeInHierarchy);
+                Consume();long revision=cards.HandRevision,gauge=model.Core.CardGauge.CurrentUnits;int selected=cards.SelectedIndex;view.Render();
+                for(int i=0;i<3;i++){Assert.IsFalse(Mark(i).activeInHierarchy,"空欄に選択マークを残さない");Assert.IsFalse(view.transform.Find("OutsideHandButton"+i).GetComponent<Button>().interactable);}StringAssert.Contains("手札 0  /  山札 0",view.transform.Find("OutsideHandHeading").GetComponent<Text>().text);
+                view.Render();views.GetLayer("return-hub").CloseCurrent();Assert.IsTrue((await binding.OpenAsync()).Succeeded);view=binding.View;view.Render();Assert.IsFalse(Mark(0).activeInHierarchy);
+                Assert.AreEqual(selected,cards.SelectedIndex);Assert.AreEqual(revision,cards.HandRevision);Assert.AreEqual(gauge,model.Core.CardGauge.CurrentUnits);Assert.IsEmpty(cards.Hand);Assert.AreEqual(0,cards.RemainingCount);Assert.AreEqual(0,model.Core.Frame);Assert.AreEqual(100,model.Player.CurrentHp);
+            }
+        }
+
         [Test] public async Task 外界の直接選択は閉鎖再生成で保持し旧操作と覆い中を拒否する()
         {
             var source=Enumerable.Range(0,5).SelectMany(id=>Enumerable.Range(0,4).Select(n=>new Olca.Core.Domain.Card("outside-select-"+id,"fixture",1,Olca.Core.Domain.CardRarity.Normal,Olca.Core.Domain.CardCategory.Attack,Olca.Core.Domain.ElementType.None,Olca.Core.Domain.CardSeries.None,1,"fixture"))).ToArray();var owned=source.GroupBy(c=>(c.Id,c.ExceedLevel)).ToDictionary(g=>g.Key,g=>g.Count());var model=system.OutsideExploration;
