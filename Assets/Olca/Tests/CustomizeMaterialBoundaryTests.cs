@@ -181,6 +181,56 @@ namespace Olca.Tests
             });
         }
 
+        [TestCase(false)] [TestCase(true)]
+        public void 加工Undoは生成物以降の使用順アイコンも解除して材料を復元する(bool paused)
+        {
+            bool wasPaused=Olca.Unity.GameplayPause.IsPaused;
+            var pauseFlags=BindingFlags.Static|BindingFlags.NonPublic;
+            var release=typeof(Olca.Unity.GameplayPause).GetField("awaitRelease",pauseFlags);
+            var resume=typeof(Olca.Unity.GameplayPause).GetField("resumeFrames",pauseFlags);
+            var wasRelease=release.GetValue(null);var wasResume=resume.GetValue(null);
+            Olca.Unity.GameplayPause.SetPaused(paused);
+            try {
+            var a=factory.CreateById("bomb");var b=factory.CreateById("bomb");
+            var prefix=factory.CreateById("sword");var suffix=factory.CreateById("shield");
+            var model=Open(a,b,prefix,suffix);var result=model.ExecuteExceed(a,b).ResultCard;
+            Assert.IsTrue(model.TrySelectCard(prefix));Assert.IsTrue(model.TrySelectCard(result));Assert.IsTrue(model.TrySelectCard(suffix));
+            WithView(model,(view,mode,button,selected)=>{
+                mode.Exit();var root=view.gameObject;
+                try {
+                typeof(CustomScreenView).GetField("cursor",Flags).SetValue(view,new CustomScreenCursor());
+                var container=new GameObject("Hand",typeof(RectTransform));container.transform.SetParent(root.transform,false);
+                typeof(CustomScreenView).GetField("handCardContainer",Flags).SetValue(view,container.transform);
+                typeof(CustomScreenView).GetField("handCardPrefab",Flags).SetValue(view,UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/HandCardViewPrefab.prefab"));
+                var indicator=new GameObject("SelectionIndicator",typeof(RectTransform));indicator.transform.SetParent(root.transform,false);
+                var slots=new List<Image>();for(int i=0;i<5;i++){var slot=new GameObject("Slot"+i,typeof(RectTransform),typeof(Image));slot.transform.SetParent(indicator.transform,false);((RectTransform)slot.transform).anchoredPosition=new Vector2(i*50,0);slots.Add(slot.GetComponent<Image>());}
+                typeof(CustomScreenView).GetMethod("UpdateSelectedCardDisplay",Flags).Invoke(view,null);
+                Assert.IsNotNull(slots[1].sprite);Assert.IsNotNull(slots[2].sprite);
+                model.OnCustomizationUndone+=()=>typeof(CustomScreenView).GetMethod("OnCustomizationUndone",Flags).Invoke(view,null);
+                Assert.IsTrue(model.TryUndoCustomization());
+                CollectionAssert.AreEqual(new[]{prefix},model.SelectedCards);Assert.AreEqual(prefix.GetFinalCost(),model.GetTotalUsedCost());
+                CollectionAssert.AreEquivalent(new[]{a.Id,b.Id,suffix.Id},model.CurrentHand.Select(c=>c.Id));
+                Assert.IsFalse(model.CurrentHand.Contains(result));Assert.AreEqual(0,model.CustomizationUndoCount);
+                Assert.AreSame(view.GetCardIconForCard(prefix),slots[0].sprite);
+                for(int i=1;i<5;i++)Assert.IsNull(slots[i].sprite,"解除された使用順に古い絵を残さない");
+                } finally {
+                    // EditModeの同期破棄より前に、このfixtureが開始した演出の所有期間を終える。
+                    foreach(var hand in root.GetComponentsInChildren<HandCardView>(true)) {
+                        var lifetime=(System.Threading.CancellationTokenSource)typeof(HandCardView).GetField("destroyCts",Flags).GetValue(hand);
+                        var token=lifetime.Token;
+                        typeof(HandCardView).GetMethod("OnDestroy",Flags).Invoke(hand,null);
+                        Assert.IsTrue(token.IsCancellationRequested);
+                    }
+                    foreach(var effect in root.GetComponentsInChildren<Olca.Presentation.Effects.CardEffectView>(true))
+                        typeof(Olca.Presentation.Effects.CardEffectView).GetMethod("OnDestroy",Flags).Invoke(effect,null);
+                }
+            });
+            } finally {
+                Olca.Unity.GameplayPause.SetPaused(wasPaused);
+                release.SetValue(null,wasRelease);resume.SetValue(null,wasResume);
+            }
+        }
+
         [TestCase(1, false)]
         [TestCase(2, true)]
         public void 超越_同参照素材の実在枚数を確認する(int copies, bool allowed)

@@ -533,6 +533,8 @@ namespace Olca.Presentation.CustomScreen
             if (customizeModeView != null) customizeModeView.Exit();
             if (customizeModeOverlay != null) customizeModeOverlay.gameObject.SetActive(false);
             RefreshHandCardViews();
+            // 加工結果以降の選択解除を使用順アイコンにも反映する。
+            UpdateSelectedCardDisplay();
             UpdateUndoButton();
         }
 
