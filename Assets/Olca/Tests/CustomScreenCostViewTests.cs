@@ -366,6 +366,32 @@ namespace Olca.Tests
             Assert.AreSame(card,battle.CardUsage.CurrentCard);Assert.AreEqual(1,battle.CardUsage.RemainingCount);Assert.AreEqual(0,notices);Assert.AreEqual(100,player.CurrentHp);Assert.AreEqual(100,enemy.CurrentHp);Assert.AreEqual(0,battle.LogicalFrame);
         }
 
+        [TestCase(0, false)][TestCase(1, false)][TestCase(1, true)]
+        public void 戦闘の空キュー案内は未使用の山札または手札がある場合だけカスタム選択へ誘導する(int count, bool drawHand)
+        {
+            var root=new GameObject("EmptyBattleCards",typeof(RectTransform));
+            var card=Create("sword",CardSeries.Sword);
+            var deck=new Deck(Enumerable.Range(0,count).Select(_=>card).ToList());
+            var player=new PlayerCharacter(100,new Olca.Core.Domain.Vector2Int(0,0));
+            var battle=new BattleSystem(player,new List<Enemy>{new Enemy("e","e",50,ElementType.None,new Olca.Core.Domain.Vector2Int(4,0))},deck);
+            try {
+                if(drawHand){battle.CustomScreen.Open(new List<Card>(),new MockRandomProvider());battle.CustomScreen.Close();}
+                var view=root.AddComponent<Olca.Presentation.Battle.BattleView>();var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                typeof(Olca.Presentation.Battle.BattleView).GetField("battleSystem",flags).SetValue(view,battle);
+                var refresh=typeof(Olca.Presentation.Battle.BattleView).GetMethod("RefreshNextCard",flags);
+                var remaining=deck.RemainingCount;var hand=battle.CustomScreen.CurrentHand.ToArray();var frame=battle.LogicalFrame;
+                refresh.Invoke(view,null);
+                var label=root.GetComponentsInChildren<Text>(true).Single(x=>x.name=="NextBattleCardLabel");
+                if(count==0){StringAssert.Contains("使い切りました",label.text);StringAssert.Contains("固有攻撃",label.text);StringAssert.DoesNotContain("センタク",label.text);}
+                else StringAssert.Contains("カスタムでセンタク",label.text);
+                // 空の表示確認でドローや使用・時間進行を起こさない。山札0でも手札はまだ使える。
+                Assert.AreEqual(remaining,deck.RemainingCount);CollectionAssert.AreEqual(hand,battle.CustomScreen.CurrentHand);
+                Assert.AreEqual(0,battle.CardUsage.RemainingCount);Assert.AreEqual(frame,battle.LogicalFrame);Assert.AreEqual(100,player.CurrentHp);
+                if(drawHand){Assert.AreEqual(0,remaining);Assert.AreEqual(1,hand.Length);}
+                battle.CardUsage.EnqueueCards(new List<Card>{card});refresh.Invoke(view,null);StringAssert.Contains("ノコリ 1 マイ",label.text);
+            } finally {Object.DestroyImmediate(root);}
+        }
+
         [TestCase(1440f)][TestCase(1920f)][TestCase(3840f)]
         public void 通常戦闘424の次カード表示はキューを変えず閉鎖時に消える(float width)
         {

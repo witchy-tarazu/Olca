@@ -112,6 +112,9 @@ namespace Olca.Core.Logic.Battle
         /// <summary>現在の手札</summary>
         public IReadOnlyList<Card> CurrentHand => currentHand.AsReadOnly();
 
+        /// <summary>次のカスタムで選択できる未使用カードが手札または山札にあるか。</summary>
+        public bool HasCardsToSelect => currentHand.Count > 0 || !deck.IsEmpty;
+
         /// <summary>カスタム画面で選択中のカード</summary>
         public IReadOnlyList<Card> SelectedCards => selectedCards.AsReadOnly();
 
