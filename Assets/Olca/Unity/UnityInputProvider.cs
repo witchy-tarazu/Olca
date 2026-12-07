@@ -198,7 +198,7 @@ namespace Olca.Unity
             if(a.Device!=b.Device||(a.Device!="keyboard"&&a.Device!="gamepad"))return false;
             string traversal=a.Device=="gamepad"?"outside":"exploration";
             bool Attack((string Device,string Context,string Action) slot)=>slot.Context=="battle"&&slot.Action=="AttackPrimary";
-            bool Jump((string Device,string Context,string Action) slot)=>slot.Context==traversal&&(slot.Action=="JumpPrimary"||slot.Action=="DashPrimary"||a.Device=="keyboard"&&slot.Action=="DashSecondary")||slot.Context=="outside"&&slot.Action=="CardPrimary";
+            bool Jump((string Device,string Context,string Action) slot)=>slot.Context==traversal&&(slot.Action=="JumpPrimary"||slot.Action=="DashPrimary"||a.Device=="keyboard"&&slot.Action=="DashSecondary")||slot.Context=="outside"&&(slot.Action=="CardPrimary"||a.Device=="keyboard"&&slot.Action=="InteractionPrimary");
             return Attack(a)&&Jump(b)||Jump(a)&&Attack(b);
         }
         public static Olca.Core.Domain.InputBindingProfile NormalizeSelectionProfile(Olca.Core.Domain.InputBindingProfile profile,bool gamepad)
