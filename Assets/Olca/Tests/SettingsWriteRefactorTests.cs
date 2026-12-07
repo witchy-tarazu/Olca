@@ -16,6 +16,58 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        // 仮想Padの実イベントで通常の割当捕捉を通す。物理機器/通常Playerの証拠とは分ける。
+        private static void Capture638(Olca.Presentation.Field.GameplayKeyboardSettingsView view,Gamepad pad,(string Device,string Context,string Action) slot,GamepadButton button)
+        {
+            view.BeginCapture(slot);var update=view.GetType().GetMethod("Update",BindingFlags.Instance|BindingFlags.NonPublic);
+            InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();update.Invoke(view,null);
+            InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));InputSystem.Update();update.Invoke(view,null);
+            InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();
+        }
+        [TestCase(0,0)] [TestCase(1,0)] [TestCase(2,0)] [TestCase(3,0)]
+        [TestCase(0,1)] [TestCase(1,1)] [TestCase(2,1)] [TestCase(3,1)]
+        [TestCase(0,2)] [TestCase(1,2)] [TestCase(2,2)] [TestCase(3,2)]
+        [TestCase(0,3)] [TestCase(1,3)] [TestCase(2,3)] [TestCase(3,3)]
+        public void 外界638のPad四枠は合法交換だけ保存し既定十字への押出しは拒否する(int slot,int mode)
+        {
+            var active=UnityInputProvider.ActiveGamepadProfile;var prior=Gamepad.current;var pad=InputSystem.AddDevice<Gamepad>("Outside638Capture");var go=new UnityEngine.GameObject("Outside638Settings",typeof(UnityEngine.RectTransform));var original=UnityInputProvider.CreateDefaultGamepadProfile();var item=("gamepad","outside",UnityInputProvider.OutsideItemAction(slot));var attack=("gamepad","battle","AttackPrimary");InputBindingProfile saved=null;
+            try{var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{saved=p;return null;},true);view.Open(original);
+                if(mode>=2)Capture638(view,pad,item,GamepadButton.RightStick);
+                Capture638(view,pad,mode==1||mode==3?attack:item,mode==1?new[]{GamepadButton.DpadUp,GamepadButton.DpadRight,GamepadButton.DpadDown,GamepadButton.DpadLeft}[slot]:mode==3?GamepadButton.RightStick:GamepadButton.West);
+                view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.NotNull(saved);
+                Assert.AreEqual(mode>=2?"West":original.Bindings[item],saved.Bindings[item]);Assert.AreEqual(mode>=2?"RightStick":"West",saved.Bindings[attack]);
+                foreach(var pair in original.Bindings)if(pair.Key!=item&&pair.Key!=attack)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key],pair.Key.ToString());Assert.IsTrue(UnityInputProvider.ValidateGamepadProfile(saved,out var error),error);
+            }finally{UnityEngine.Object.DestroyImmediate(go);InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();InputSystem.RemoveDevice(pad);if(prior!=null&&prior.added)prior.MakeCurrent();using(var input=new UnityInputProvider())input.TryRestoreGamepadProfile(active,out _);}
+        }
+        [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
+        public void 外界638のPad旧重複は読込取消と無関係保存で維持する(int slot)
+        {
+            var item=("gamepad","outside",UnityInputProvider.OutsideItemAction(slot));var attack=("gamepad","battle","AttackPrimary");var edit=UnityInputProvider.CreateDefaultGamepadProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(item,"West",out _));Assert.IsTrue(edit.TryAssign(("gamepad","exploration","DashPrimary"),"Select",out _));var old=edit.Preview();string dir=Path.Combine(Path.GetTempPath(),"outside638-"+Guid.NewGuid().ToString("N"));var store=new GamepadBindingFileStore(dir);var go=new UnityEngine.GameObject("Outside638Legacy",typeof(UnityEngine.RectTransform));
+            try{Assert.IsTrue(store.TrySave(old,out var error),error);var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{writes++;return store.TrySave(p,out var e)?null:e;},true);var assign=view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic);var unrelated=("gamepad","menu","Details");view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"LeftStick"});view.DiscardAndClose();Assert.AreEqual(0,writes);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"LeftStick"});view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual("West",reread.Bindings[item]);Assert.AreEqual("West",reread.Bindings[attack]);Assert.AreEqual("Select",reread.Bindings[("gamepad","exploration","DashPrimary")]);Assert.AreEqual("LeftStick",reread.Bindings[unrelated]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
+        [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
+        public void 外界638のPad四枠交換は第三枠への新重複を原子的に拒否する(int slot)
+        {
+            var item=("gamepad","outside",UnityInputProvider.OutsideItemAction(slot));var attack=("gamepad","battle","AttackPrimary");var dash=("gamepad","outside","DashPrimary");var edit=UnityInputProvider.CreateDefaultGamepadProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(item,"West",out _));Assert.IsTrue(edit.TryAssign(dash,"RightStick",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(item,"RightStick",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);Assert.IsTrue(edit.TryAssign(item,"West",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);
+        }
+
+        [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
+        public void 外界638のPad四枠は実Runtimeで独立し旧重複だけ押下で誤消費する(int slot){var results=new List<object>();var originalActive=UnityInputProvider.ActiveGamepadProfile;var prior=Gamepad.current;var pad=InputSystem.AddDevice<Gamepad>("Outside638Runtime");var flags=BindingFlags.Instance|BindingFlags.NonPublic;try{foreach(int mode in new[]{0,1,2,3,4}){
+ var profile=UnityInputProvider.CreateDefaultGamepadProfile();var itemSlot=("gamepad","outside",UnityInputProvider.OutsideItemAction(slot));if(mode>=2){var edit=profile.BeginEdit();if(mode>=3)Assert.IsTrue(edit.TryAssign(itemSlot,"RightStick",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));Assert.IsTrue(edit.TryAssign(itemSlot,"West",out _,mode>=3?UnityInputProvider.OutsideAttackJumpEditingConflict:null));profile=edit.Preview();}
+ var button=mode==1?new[]{GamepadButton.DpadUp,GamepadButton.DpadRight,GamepadButton.DpadDown,GamepadButton.DpadLeft}[slot]:mode==3?GamepadButton.RightStick:GamepadButton.West;
+ using(var world=new OutsideExplorationSession())using(var input=new UnityInputProvider())using(var runtime=new OutsideExplorationRuntime(world)){
+ world.TryInitializePlayer(()=>new PlayerCharacter(100));world.Player.SetHp(90);world.EnableTrialNormalKick();var state=world.Core.CaptureState();state.Position=20*60000;world.Core.GetType().GetMethod("RestoreState",flags).Invoke(world.Core,new object[]{state});var item=OutsideRecoveryItemDefinition.Provisional;var shortcuts=new string[4];shortcuts[slot]=item.Id;var store=new Outside637Store{Value=new ClearReturnProfile{OutsideInventory=new OutsideInventoryData{Items=new[]{new OutsideItemCount{Id=item.Id,Count=2}},Shortcuts=shortcuts}}};var save=new ClearReturnSession(store);
+ using(var lease=world.AttachPresentation()){
+ GameplayPause.SetPaused(false);GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();input.GamepadContext=()=>"outside";input.GamepadGameplayActive=()=>true;if(!input.TryRestoreGamepadProfile(profile,out var error))throw new Exception(error);int calls=0;var owner=new object();runtime.Attach(owner,input,n=>{if(n!=slot)throw new Exception("wrong slot");if(!world.TryUseRecoveryItem(save,item,null,out var e))throw new Exception(e);calls++;});long now=0;var loop=(UnityLogicalLoop)typeof(OutsideExplorationRuntime).GetField("loop",flags).GetValue(runtime);typeof(UnityLogicalLoop).GetField("readTimestamp",flags).SetValue(loop,(Func<long>)(()=>now));typeof(UnityLogicalLoop).GetField("observed",flags).SetValue(loop,0L);loop.StartNewTimeline();input.StartEventCapture();InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();input.CaptureTimestamped();runtime.Pump(owner,true);
+ int masks=0;bool press=false,release=false;void Step(bool held){InputSystem.QueueStateEvent(pad,held?new GamepadState().WithButton(button):new GamepadState());InputSystem.Update();input.QueueSnapshot();var samples=input.CaptureTimestamped().Where(x=>x.Input!=null).Select(x=>x.Input).ToArray();var sample=samples.FirstOrDefault(x=>x.BasicAttackButtonDown||x.BasicAttackButtonUp||x.OutsideItemDownMask!=0)??samples.LastOrDefault();if(sample==null)throw new Exception("no sample");masks|=sample.OutsideItemDownMask;press|=sample.BasicAttackButtonDown;release|=sample.BasicAttackButtonUp;var events=(List<TimestampedLogicalInput>)typeof(UnityInputProvider).GetField("events",flags).GetValue(input);events.Add(new TimestampedLogicalInput(now,sample));now+=(System.Diagnostics.Stopwatch.Frequency+59)/60;runtime.Pump(owner,true);}
+ for(int n=0;n<3;n++)Step(false);if(!(bool)typeof(OutsideExplorationRuntime).GetField("armed",flags).GetValue(runtime)||world.IsDeckEditingLocation||!world.CanPerformAttack||world.Player.IsStaggered||world.ItemCooldownRemaining(item.Id)!=0)throw new Exception("precondition");long before=world.Core.Frame;for(int n=0;n<15;n++)Step(true);if(world.Core.Frame-before!=15)throw new Exception("tick count");int hp=world.Player.CurrentHp,count=save.OutsideInventorySnapshot.Items.Single(x=>x.Id==item.Id).Count,cd=world.ItemCooldownRemaining(item.Id);bool attack=world.IsAttacking;Step(false);bool uses=mode==1||mode==2||mode==4,kicks=mode==0||mode==2||mode==3;if(hp!=(uses?100:90)||count!=(uses?1:2)||attack||world.IsAttacking!=kicks||calls!=(uses?1:0)||cd!=(uses?166:0)||masks!=(uses?1<<slot:0))throw new Exception("result slot"+slot+" mode"+mode+" hp"+hp+" count"+count+" cd"+cd+" masks"+masks+" calls"+calls+" attacking"+world.IsAttacking);
+ results.Add(new{slot,mode,button=button.ToString(),settingsItem=profile.Bindings[("gamepad","outside",UnityInputProvider.OutsideItemAction(slot))],settingsAttack=profile.Bindings[("gamepad","battle","AttackPrimary")],holdTicks=15,required=world.ChargeRequiredFrames,hp,count,cd,calls,masks,press,release,attackBeforeRelease=attack,attackAfterRelease=world.IsAttacking,kind=world.NormalKick.Kind.ToString(),realRuntime=true,retimestamped=true});runtime.Detach(owner);
+ }
+ }
+
+ InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();}
+ }finally{InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();InputSystem.RemoveDevice(pad);using(var input=new UnityInputProvider())Assert.IsTrue(input.TryRestoreGamepadProfile(originalActive,out _));if(prior!=null&&prior.added)prior.MakeCurrent();GameplayPause.SetPaused(false);GameplayPause.UpdateInputBarrier(false);GameplayPause.AdvanceLogicalFrame();GameplayPause.AdvanceLogicalFrame();}Assert.AreEqual(5,results.Count);}
         [TestCase("ItemRight","Digit2",false)] [TestCase("ItemRight","Digit2",true)]
         [TestCase("ItemDown","Digit3",false)] [TestCase("ItemDown","Digit3",true)]
         [TestCase("ItemLeft","Digit4",false)] [TestCase("ItemLeft","Digit4",true)]
@@ -34,7 +86,7 @@ namespace Olca.Tests
         [TestCase("ItemRight")] [TestCase("ItemDown")] [TestCase("ItemLeft")] public void 外界637の残りアイテム枠交換は新しい押出し重複を原子的に拒否する(string action)
         {
             var inspect=("keyboard","outside",action);var attack=("keyboard","battle","AttackPrimary");var jump=("keyboard","exploration","JumpPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(jump,"K",out _));Assert.IsTrue(edit.TryAssign(inspect,"J",out _));Assert.IsTrue(edit.TryAssign(attack,"J",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(inspect,"K",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);
-            Assert.IsFalse(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside",action),("gamepad","battle","AttackPrimary")));
+            Assert.IsTrue(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside",action),("gamepad","battle","AttackPrimary")));
         }
  private sealed class Outside637Store:IClearReturnStore{public ClearReturnProfile Value;public ClearReturnProfile Read(out string error){error=null;return Value.Copy();}public bool TryWrite(long expected,ClearReturnProfile next,out string error){if(expected!=Value.Revision)throw new Exception("revision");ClearReturnProfile.Validate(next);Value=next.Copy();error=null;return true;}}
         // 仮想機器の実sampleだけを論理時計へ置き直し、実Runtimeの保持/解放/アイテム保存を対照する。
@@ -69,7 +121,7 @@ namespace Olca.Tests
         [Test] public void 外界636の上枠アイテム交換は新しい押出し重複を原子的に拒否する()
         {
             var inspect=("keyboard","outside","ItemUp");var attack=("keyboard","battle","AttackPrimary");var jump=("keyboard","exploration","JumpPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(jump,"K",out _));Assert.IsTrue(edit.TryAssign(inspect,"J",out _));Assert.IsTrue(edit.TryAssign(attack,"J",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(inspect,"K",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);
-            Assert.IsFalse(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside","ItemUp"),("gamepad","battle","AttackPrimary")));
+            Assert.IsTrue(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside","ItemUp"),("gamepad","battle","AttackPrimary")));
         }
         [TestCase(false)] [TestCase(true)]
         public void 外界635の調べると固有攻撃は明示編集だけで対称交換する(bool reverse)
