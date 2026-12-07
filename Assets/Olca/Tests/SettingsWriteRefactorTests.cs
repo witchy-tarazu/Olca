@@ -16,6 +16,23 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        // 実Keyboardの単一キー捕捉→通常View編集→保存を通し、固定Pauseとの新規競合だけ拒否する。
+        [TestCase("Z","Escape","Z")] [TestCase("K","Escape","K")]
+        [TestCase("Z","K","K")] [TestCase("Escape","K","K")]
+        [TestCase("Escape","Escape","Escape")]
+        public void 戦闘639の固有攻撃は固定Escapeへの新規編集だけ拒否する(string initial,string pressed,string expected)
+        {
+            var prior=Keyboard.current;var keyboard=InputSystem.AddDevice<Keyboard>("Battle639Capture");var go=new UnityEngine.GameObject("Battle639Settings",typeof(UnityEngine.RectTransform));var slot=("keyboard","battle","AttackPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(slot,initial,out _));var original=edit.Preview();InputBindingProfile saved=null;var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            try{var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{saved=p;return null;});view.Open(original);view.BeginCapture(slot);var update=view.GetType().GetMethod("Update",flags);InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();update.Invoke(view,null);InputSystem.QueueStateEvent(keyboard,new KeyboardState(Enum.Parse<Key>(pressed)));InputSystem.Update();update.Invoke(view,null);InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();view.GetType().GetMethod("Save",flags).Invoke(view,null);Assert.NotNull(saved);Assert.AreEqual(expected,saved.Bindings[slot]);foreach(var pair in original.Bindings)if(pair.Key!=slot)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key],pair.Key.ToString());Assert.IsTrue(UnityInputProvider.ValidateKeyboardProfile(saved,out var error),error);
+            }finally{UnityEngine.Object.DestroyImmediate(go);InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();InputSystem.RemoveDevice(keyboard);if(prior!=null&&prior.added)prior.MakeCurrent();}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void 戦闘639の旧Escape攻撃は読込取消と無関係保存でも既定化しない(bool saveUnrelated)
+        {
+            var slot=("keyboard","battle","AttackPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(slot,"Escape",out _));Assert.IsTrue(edit.TryAssign(("keyboard","exploration","DashPrimary"),"F12",out _));var old=edit.Preview();string dir=Path.Combine(Path.GetTempPath(),"battle639-"+Guid.NewGuid().ToString("N"));var store=new KeyboardBindingFileStore(dir);var go=new UnityEngine.GameObject("Battle639Legacy",typeof(UnityEngine.RectTransform));
+            try{Assert.IsTrue(store.TrySave(old,out var error),error);var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));using(var provider=new UnityInputProvider()){Assert.IsTrue(provider.TryRestoreKeyboardProfile(loaded,out error),error);Assert.AreEqual("Escape",provider.KeyboardProfile.Bindings[slot]);Assert.AreEqual("F12",provider.KeyboardProfile.Bindings[("keyboard","exploration","DashPrimary")]);}int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{writes++;return store.TrySave(p,out var e)?null:e;});view.Open(loaded);view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{("keyboard","battle","DownSecondary"),"F11"});if(saveUnrelated)view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);view.DiscardAndClose();Assert.AreEqual(saveUnrelated?1:0,writes);if(!saveUnrelated)CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual("Escape",reread.Bindings[slot]);Assert.AreEqual("F12",reread.Bindings[("keyboard","exploration","DashPrimary")]);Assert.AreEqual(saveUnrelated?"F11":"S",reread.Bindings[("keyboard","battle","DownSecondary")]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
         // 仮想Padの実イベントで通常の割当捕捉を通す。物理機器/通常Playerの証拠とは分ける。
         private static void Capture638(Olca.Presentation.Field.GameplayKeyboardSettingsView view,Gamepad pad,(string Device,string Context,string Action) slot,GamepadButton button)
         {

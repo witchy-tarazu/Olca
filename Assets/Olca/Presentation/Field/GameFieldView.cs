@@ -1628,6 +1628,9 @@ namespace Olca.Presentation.Field
         private void Assign((string Device, string Context, string Action) slot, string key)
         {
             if(!CanOperate)return;
+            // 固定ポーズは交換できない。旧保存の同値割当や無関係な編集はここで変更しない。
+            if(!gamepad&&slot.Device=="keyboard"&&slot.Context=="battle"&&slot.Action=="AttackPrimary"&&key==Key.Escape.ToString()&&edit.Draft[slot]!=key)
+            { Refresh("固有攻撃にはポーズの固定キー Escape を割り当てできません。",true);return; }
             var before=edit.Draft.ToDictionary(p=>p.Key,p=>p.Value);var attempt=gamepad?edit:edit.Preview().BeginEdit();bool accepted=attempt.TryAssign(slot,key,out var error,Olca.Unity.UnityInputProvider.OutsideAttackJumpEditingConflict);
             if(accepted&&!gamepad)accepted=Olca.Unity.UnityInputProvider.ValidateKeyboardProfile(attempt.Preview(),out error);
             if(accepted)edit=attempt;
