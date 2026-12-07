@@ -117,13 +117,15 @@ namespace Olca.Core.Domain
         public IReadOnlyDictionary<(string Device, string Context, string Action), string> Draft
             => new ReadOnlyDictionary<(string Device, string Context, string Action), string>(draft.ToDictionary(p => p.Key, p => p.Value));
 
-        public bool TryAssign((string Device, string Context, string Action) slot, string binding, out string error)
+        public bool TryAssign((string Device, string Context, string Action) slot, string binding, out string error,
+            Func<(string Device,string Context,string Action),(string Device,string Context,string Action),bool> editingConflict = null)
         {
             error = null;
             if (!draft.TryGetValue(slot, out var previous)) { error = "未定義の操作です"; return false; }
+            // 編集時だけの共用関係は読み込み検証に加えず、旧プロフィールの現状を保つ。
             var candidate = draft.ToDictionary(p => p.Key, p => p.Value);
             if (binding != null) {
-                var conflicts=draft.Keys.Where(other=>other!=slot&&committed.Conflicts(other,slot)&&draft[other]==binding).ToArray();
+                var conflicts=draft.Keys.Where(other=>other!=slot&&(committed.Conflicts(other,slot)||(other.Device==slot.Device&&editingConflict?.Invoke(other,slot)==true))&&draft[other]==binding).ToArray();
                 if(conflicts.Length>1){error="複数の操作との交換はできません。割当は変更していません。";return false;}
                 foreach(var other in conflicts)candidate[other]=previous;
             }

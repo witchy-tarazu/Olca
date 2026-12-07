@@ -3943,7 +3943,11 @@ namespace Olca.Tests.Integration
         {
             var controller = Start(new[] { Empty(3), DungeonConfig.CreateTestDungeon(8) });
             var saveBytes = System.IO.File.ReadAllBytes(Store(controller).ActivePath);
-            controller.SetUserPaused(true); KeyboardButton(controller, "KeyboardSettingsButton");
+            controller.SetUserPaused(true);
+            // この試験は戦闘二枠の交換と保存失敗を扱う。外界ジャンプとの三枠競合は559の別試験で拒否を検査する。
+            var initialEdit=controller.GameplayKeyboardProfile.BeginEdit();Assert.IsTrue(initialEdit.TryAssign(("keyboard","exploration","JumpPrimary"),"J",out _));
+            Assert.IsTrue(((Olca.Unity.UnityInputProvider)Get(controller,"inputProvider")).TryApplyKeyboardProfile(initialEdit.Preview(),out _));
+            KeyboardButton(controller, "KeyboardSettingsButton");
             var view = (Olca.Presentation.Field.GameplayKeyboardSettingsView)Get(controller, "keyboardSettingsView");
             var keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
             void Send(params UnityEngine.InputSystem.Key[] keys) {

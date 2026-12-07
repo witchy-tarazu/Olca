@@ -16,6 +16,41 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        [TestCase(false,false)] [TestCase(false,true)] [TestCase(true,false)] [TestCase(true,true)]
+        public void 外界559の攻撃ジャンプは設定画面の明示編集だけで交換する(bool gamepad,bool reverse)
+        {
+            string device=gamepad?"gamepad":"keyboard",context=gamepad?"outside":"exploration",first=gamepad?"LeftStick":"J",second=gamepad?"RightStick":"K";
+            var jump=(device,context,"JumpPrimary");var attack=(device,"battle","AttackPrimary");var edit=(gamepad?UnityInputProvider.CreateDefaultGamepadProfile():UnityInputProvider.CreateDefaultKeyboardProfile()).BeginEdit();
+            Assert.IsTrue(edit.TryAssign(attack,second,out _));Assert.IsTrue(edit.TryAssign(jump,first,out _));var original=edit.Preview();InputBindingProfile saved=null;int writes=0;
+            var go=new UnityEngine.GameObject("Outside559Edit",typeof(UnityEngine.RectTransform));try{
+                var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),value=>{saved=value;writes++;return null;},gamepad);view.Open(original);
+                typeof(Olca.Presentation.Field.GameplayKeyboardSettingsView).GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{reverse?jump:attack,reverse?second:first});
+                Assert.AreEqual(0,writes);typeof(Olca.Presentation.Field.GameplayKeyboardSettingsView).GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.AreEqual(first,saved.Bindings[attack]);Assert.AreEqual(second,saved.Bindings[jump]);Assert.AreEqual(second,original.Bindings[attack]);Assert.AreEqual(first,original.Bindings[jump]);
+                foreach(var pair in original.Bindings)if(pair.Key!=jump&&pair.Key!=attack)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key],pair.Key.ToString());
+                if(!gamepad){var prior=Keyboard.current;var keyboard=InputSystem.AddDevice<Keyboard>("Outside559VirtualKeyboard");try{using(var input=new UnityInputProvider()){Assert.IsTrue(input.TryRestoreKeyboardProfile(saved,out _));input.GamepadContext=()=>"outside";input.GamepadGameplayActive=()=>true;input.StartEventCapture();input.CaptureTimestamped();
+                    foreach(var keys in new[]{new[]{Key.J},new[]{Key.K},new[]{Key.J,Key.K}}){InputSystem.QueueStateEvent(keyboard,new KeyboardState(keys));InputSystem.Update();var samples=input.CaptureTimestamped();Assert.IsTrue(samples.Any(x=>x.Input!=null&&x.Input.BasicAttackButtonDown==keys.Contains(Key.J)&&x.Input.JumpButtonDown==keys.Contains(Key.K)));InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();input.CaptureTimestamped();}
+                }}finally{InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();InputSystem.RemoveDevice(keyboard);if(prior!=null&&prior.added)prior.MakeCurrent();}}
+            }finally{UnityEngine.Object.DestroyImmediate(go);}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void 外界559の旧重複は読込取消と無関係保存で既定へ戻さない(bool gamepad)
+        {
+            string device=gamepad?"gamepad":"keyboard",context=gamepad?"outside":"exploration",same=gamepad?"LeftStick":"J";var jump=(device,context,"JumpPrimary");var attack=(device,"battle","AttackPrimary");var sentinel=gamepad?(device,"outside","InteractionPrimary"):(device,"exploration","DashPrimary");string sentinelKey=gamepad?"RightStick":"F12";
+            var original=(gamepad?UnityInputProvider.CreateDefaultGamepadProfile():UnityInputProvider.CreateDefaultKeyboardProfile()).BeginEdit();Assert.IsTrue(original.TryAssign(jump,same,out _));Assert.IsTrue(original.TryAssign(attack,same,out _));Assert.IsTrue(original.TryAssign(sentinel,sentinelKey,out _));var duplicate=original.Preview();
+            string directory=Path.Combine(Path.GetTempPath(),"outside559-legacy-"+Guid.NewGuid().ToString("N"));var go=new UnityEngine.GameObject("Outside559Legacy",typeof(UnityEngine.RectTransform));try{
+                var store=gamepad?(GameplayBindingFileStore)new GamepadBindingFileStore(directory):new KeyboardBindingFileStore(directory);Assert.IsTrue(store.TrySave(duplicate,out _));var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out var error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));Assert.AreEqual(same,loaded.Bindings[jump]);Assert.AreEqual(same,loaded.Bindings[attack]);Assert.AreEqual(sentinelKey,loaded.Bindings[sentinel]);
+                int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),value=>{writes++;return store.TrySave(value,out var message)?null:message;},gamepad);view.Open(loaded);
+                var unrelated=gamepad?(device,"exploration","DashPrimary"):(device,"battle","DownSecondary");string replacement=gamepad?"RightStick":"F11";var assign=typeof(Olca.Presentation.Field.GameplayKeyboardSettingsView).GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic);assign.Invoke(view,new object[]{unrelated,replacement});view.DiscardAndClose();Assert.AreEqual(0,writes);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));
+                view.Open(loaded);assign.Invoke(view,new object[]{unrelated,replacement});typeof(Olca.Presentation.Field.GameplayKeyboardSettingsView).GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual(replacement,reread.Bindings[unrelated]);Assert.AreEqual(same,reread.Bindings[jump]);Assert.AreEqual(same,reread.Bindings[attack]);Assert.AreEqual(sentinelKey,reread.Bindings[sentinel]);
+                // 利用者が重複している側を別の未使用キーへ明示変更した時だけ正常化する。
+                view.Open(reread);assign.Invoke(view,new object[]{attack,gamepad?"West":"K"});typeof(Olca.Presentation.Field.GameplayKeyboardSettingsView).GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(2,writes);Assert.IsTrue(store.TryRead(out var repaired,out error),error);Assert.AreEqual(gamepad?"West":"K",repaired.Bindings[attack]);Assert.AreEqual(same,repaired.Bindings[jump]);Assert.AreEqual(sentinelKey,repaired.Bindings[sentinel]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(directory))Directory.Delete(directory,true);}
+        }
+        [Test] public void 外界559の複数相手交換は不変拒否し既定Spaceの別場面共有は保つ()
+        {
+            var defaults=UnityInputProvider.CreateDefaultKeyboardProfile();Assert.AreEqual("Space",defaults.Bindings[("keyboard","exploration","JumpPrimary")]);Assert.AreEqual("Space",defaults.Bindings[("keyboard","battle","CardPrimary")]);Assert.IsFalse(defaults.Conflicts(("keyboard","exploration","JumpPrimary"),("keyboard","battle","CardPrimary")));
+            var edit=defaults.BeginEdit();Assert.IsFalse(edit.TryAssign(("keyboard","battle","AttackPrimary"),"Space",out var error,UnityInputProvider.OutsideAttackJumpEditingConflict));StringAssert.Contains("複数",error);CollectionAssert.AreEquivalent(defaults.Bindings,edit.Draft);
+        }
         // 実InputSystemの短押しを既存runtimeへ渡す。バッチ有無だけを変え、同じ論理時刻で比較する。
         private sealed class OutsideCardsInput529 : IDisposable
         {

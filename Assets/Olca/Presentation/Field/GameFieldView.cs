@@ -1628,7 +1628,7 @@ namespace Olca.Presentation.Field
         private void Assign((string Device, string Context, string Action) slot, string key)
         {
             if(!CanOperate)return;
-            var before=edit.Draft.ToDictionary(p=>p.Key,p=>p.Value);var attempt=gamepad?edit:edit.Preview().BeginEdit();bool accepted=attempt.TryAssign(slot,key,out var error);
+            var before=edit.Draft.ToDictionary(p=>p.Key,p=>p.Value);var attempt=gamepad?edit:edit.Preview().BeginEdit();bool accepted=attempt.TryAssign(slot,key,out var error,Olca.Unity.UnityInputProvider.OutsideAttackJumpEditingConflict);
             if(accepted&&!gamepad)accepted=Olca.Unity.UnityInputProvider.ValidateKeyboardProfile(attempt.Preview(),out error);
             if(accepted)edit=attempt;
             bool exchanged=accepted&&edit.Draft.Count(p=>before[p.Key]!=p.Value)>1;
