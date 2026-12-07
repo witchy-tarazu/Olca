@@ -235,8 +235,13 @@ namespace Olca.Presentation.CustomScreen
 
         public void HandleLogicalConfirmation(Olca.Core.Logic.Integration.LogicalInput input)
         {
-            if (!isScreenVisible||lastModeInputFrame==Time.frameCount||lastDetailsCloseFrame==Time.frameCount||lastPadFrame==Time.frameCount||DetailsInputBlocked||queueConfirmation == null || customScreen == null || !customScreen.IsOpen ||
+            if (lastModeInputFrame==Time.frameCount||lastDetailsCloseFrame==Time.frameCount||lastPadFrame==Time.frameCount||DetailsInputBlocked||queueConfirmation == null || customScreen == null || !customScreen.IsOpen ||
                 Olca.Unity.GameplayPause.InputBlocked || (customizeModeView != null && customizeModeView.IsActive)) return;
+            if (!isScreenVisible) {
+                // 復帰も取消と同じ論理入力で消費し、描画側で復帰した押下が後から選択取消へ届くのを防ぐ。
+                if (input.MenuCancelButtonDown) ToggleCustomPresentation();
+                return;
+            }
             if (input.MenuDecideButtonDown) OnDecidePressed(true);
             if (input.MenuConfirmButtonDown) customScreen.Commands.Execute(new CustomScreenCommand(CustomCommandKind.Confirm));
             if (input.MenuCancelButtonDown) CancelSelection();
@@ -942,7 +947,7 @@ namespace Olca.Presentation.CustomScreen
             if (Olca.Unity.GameplayPause.InputBlocked||(detailsDialogs!=null&&(detailsPanel==null||!detailsPanel.activeSelf)&&DetailsInputBlocked)) return;
             if(PolledInput.Down(Key.Tab)){ToggleCustomPresentation();return;}
             if(!isScreenVisible&&(detailsPanel==null||!detailsPanel.activeSelf)){
-                if(PolledInput.Down(Key.Escape)){ToggleCustomPresentation();return;}
+                if(queueConfirmation==null&&PolledInput.Down(Key.Escape)){ToggleCustomPresentation();return;}
                 if(PolledInput.Down(Key.LeftArrow)||PolledInput.Down(Key.RightArrow)||PolledInput.Down(Key.Space))OpenCombatantDetails(1);
                 return;
             }

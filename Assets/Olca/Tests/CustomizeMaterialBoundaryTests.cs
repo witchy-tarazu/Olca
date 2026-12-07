@@ -145,6 +145,31 @@ namespace Olca.Tests
             });
         }
 
+        [TestCase(false)] [TestCase(true)]
+        public void 非表示からの論理取消は復帰だけに使い次の押し直しで末尾を取り消す(bool reverse)
+        {
+            var a=factory.CreateById("sword");var b=factory.CreateById("bomb");var model=Open(a,b);
+            var order=reverse?new[]{b,a}:new[]{a,b};
+            foreach(var card in order)Assert.IsTrue(model.TrySelectCard(card));
+            WithView(model,(view,mode,button,selected)=>{
+                mode.Exit();var cursor=new CustomScreenCursor();cursor.MoveToCard(1);
+                typeof(CustomScreenView).GetField("cursor",Flags).SetValue(view,cursor);
+                view.ConfigureLogicalConfirmation((stamp,action)=>action(),()=>0);
+                view.ToggleCustomPresentation();Assert.IsTrue(view.IsCustomPresentationHidden);
+                // 描画フレームと論理フレームの到着がずれた通常Playerの境界を再現する。
+                typeof(CustomScreenView).GetField("lastModeInputFrame",Flags).SetValue(view,-1);
+                var cancel=new Olca.Core.Logic.Integration.LogicalInput{MenuCancelButtonDown=true};
+                view.HandleLogicalConfirmation(cancel);
+                Assert.IsFalse(view.IsCustomPresentationHidden);Assert.IsTrue(model.IsOpen);Assert.IsFalse(model.IsConfirming);
+                CollectionAssert.AreEqual(order,model.SelectedCards);Assert.AreEqual(order.Sum(c=>c.GetFinalCost()),model.GetTotalUsedCost());
+                Assert.AreSame(cursor,typeof(CustomScreenView).GetField("cursor",Flags).GetValue(view));
+                view.HandleLogicalConfirmation(cancel);CollectionAssert.AreEqual(order,model.SelectedCards,"復帰した描画フレームでは再処理しない");
+                typeof(CustomScreenView).GetField("lastModeInputFrame",Flags).SetValue(view,-1);
+                view.HandleLogicalConfirmation(new Olca.Core.Logic.Integration.LogicalInput());CollectionAssert.AreEqual(order,model.SelectedCards,"離すだけでは取消しない");
+                view.HandleLogicalConfirmation(cancel);CollectionAssert.AreEqual(new[]{order[0]},model.SelectedCards);
+            });
+        }
+
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
         private static void WithView(CustomScreenSystem model,
             System.Action<CustomScreenView, CustomizeModeView, Button, List<Card>> check)
