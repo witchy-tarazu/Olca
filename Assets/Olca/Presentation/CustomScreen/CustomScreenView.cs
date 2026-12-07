@@ -847,7 +847,7 @@ namespace Olca.Presentation.CustomScreen
             string select=device==Olca.Unity.InputGuideDevice.Gamepad?CustomGuideKey(profile,"Decide"):"Space";
             string cancel=device==Olca.Unity.InputGuideDevice.Gamepad?CustomGuideKey(profile,"Cancel"):"Esc";
             string confirm=device==Olca.Unity.InputGuideDevice.Gamepad?CustomGuideKey(profile,"Confirm"):"Enter";
-            return select+": 選択　"+cancel+": 最後の1枚を取消\n"+confirm+": 確定して戦闘へ";
+            return select+": 選択　"+cancel+": 最後の1枚を取消\n"+confirm+": 確定して戦闘へ"+(device==Olca.Unity.InputGuideDevice.KeyboardMouse?"　C: 加工":"");
         }
         private static string CustomGuideKey(Olca.Core.Domain.InputBindingProfile profile,string action)
         {
