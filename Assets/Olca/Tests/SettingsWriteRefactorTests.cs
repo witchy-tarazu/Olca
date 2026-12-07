@@ -16,6 +16,28 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
+        public void 外界633のPadカード取得は合法な二枠だけ交換し既定の共有を保つ(int mode)
+        {
+            var defaults=UnityInputProvider.CreateDefaultGamepadProfile();var dash=("gamepad","outside","CardPrimary");var attack=("gamepad","battle","AttackPrimary");var card=("gamepad","battle","CardPrimary");var edit=defaults.BeginEdit();
+            if(mode>=2)Assert.IsTrue(edit.TryAssign(dash,"RightStick",out _));var original=edit.Preview();
+            var prior=UnityEngine.InputSystem.Gamepad.current;var pad=InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>("Outside633Virtual");var go=new UnityEngine.GameObject("Outside633Settings",typeof(UnityEngine.RectTransform));InputBindingProfile saved=null;int writes=0;
+            try{var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),value=>{saved=value;writes++;return null;},true);view.Open(original);view.BeginCapture(mode==1||mode==3?attack:dash);
+                var update=view.GetType().GetMethod("Update",BindingFlags.Instance|BindingFlags.NonPublic);InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();update.Invoke(view,null);
+                var button=mode==1?GamepadButton.North:mode==3?GamepadButton.RightStick:GamepadButton.West;InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));InputSystem.Update();Assert.AreEqual(1,UnityInputProvider.CaptureGamepadBinding().HeldCount);update.Invoke(view,null);
+                InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.IsTrue(UnityInputProvider.ValidateGamepadProfile(saved,out var error),error);
+                if(mode<2)CollectionAssert.AreEquivalent(original.Bindings,saved.Bindings);else{Assert.AreEqual("West",saved.Bindings[dash]);Assert.AreEqual("RightStick",saved.Bindings[attack]);foreach(var pair in original.Bindings)if(pair.Key!=dash&&pair.Key!=attack)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key]);}
+                Assert.AreEqual("RightShoulder",saved.Bindings[card]);Assert.AreEqual("North",defaults.Bindings[dash]);Assert.AreEqual("RightShoulder",saved.Bindings[("gamepad","outside","DashPrimary")]);Assert.AreEqual("North",saved.Bindings[("gamepad","battle","CustomPrimary")]);
+            }finally{InputSystem.QueueStateEvent(pad,new GamepadState());InputSystem.Update();InputSystem.RemoveDevice(pad);if(prior!=null&&prior.added)prior.MakeCurrent();UnityEngine.Object.DestroyImmediate(go);}
+        }
+        [Test] public void 外界633の旧Padカード重複は読込取消と無関係保存で維持する()
+        {
+            var dash=("gamepad","outside","CardPrimary");var attack=("gamepad","battle","AttackPrimary");var edit=UnityInputProvider.CreateDefaultGamepadProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(dash,"West",out _));Assert.IsTrue(edit.TryAssign(("gamepad","exploration","DashPrimary"),"RightStick",out _));var old=edit.Preview();string dir=Path.Combine(Path.GetTempPath(),"outside633-"+Guid.NewGuid().ToString("N"));var store=new GamepadBindingFileStore(dir);var go=new UnityEngine.GameObject("Outside633Legacy",typeof(UnityEngine.RectTransform));
+            try{Assert.IsTrue(store.TrySave(old,out var error),error);var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));
+                int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{writes++;return store.TrySave(p,out var e)?null:e;},true);var assign=view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic);var unrelated=("gamepad","menu","Details");
+                view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"LeftStick"});view.DiscardAndClose();Assert.AreEqual(0,writes);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"LeftStick"});view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual("West",reread.Bindings[dash]);Assert.AreEqual("West",reread.Bindings[attack]);Assert.AreEqual("RightStick",reread.Bindings[("gamepad","exploration","DashPrimary")]);Assert.AreEqual("LeftStick",reread.Bindings[unrelated]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
         [TestCase(false)] [TestCase(true)]
         public void 外界632のキーボードカードと固有攻撃は明示編集だけで交換し独立入力になる(bool reverse)
         {
@@ -30,9 +52,9 @@ namespace Olca.Tests
             try{Assert.IsTrue(store.TrySave(old,out var error),error);var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{writes++;return store.TrySave(p,out var e)?null:e;});var assign=view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic);var unrelated=("keyboard","battle","DownSecondary");view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"F11"});view.DiscardAndClose();Assert.AreEqual(0,writes);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"F11"});view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual("F",reread.Bindings[card]);Assert.AreEqual("F",reread.Bindings[attack]);Assert.AreEqual("F12",reread.Bindings[("keyboard","exploration","DashPrimary")]);Assert.AreEqual("F11",reread.Bindings[unrelated]);
             }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
         }
-        [Test] public void 外界632のカード多重交換は原子的に拒否しPadカードへ拡張しない()
+        [Test] public void 外界632のカード多重交換は原子的に拒否する()
         {
-            var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(("keyboard","exploration","DashPrimary"),"Z",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(("keyboard","outside","CardPrimary"),"Z",out var error,UnityInputProvider.OutsideAttackJumpEditingConflict));StringAssert.Contains("複数",error);CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);Assert.IsFalse(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside","CardPrimary"),("gamepad","battle","AttackPrimary")));
+            var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(("keyboard","exploration","DashPrimary"),"Z",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(("keyboard","outside","CardPrimary"),"Z",out var error,UnityInputProvider.OutsideAttackJumpEditingConflict));StringAssert.Contains("複数",error);CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);
         }
         [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
         public void 外界631のPad実ボタン取得は合法な二枠だけ交換しRBの別場面共有を保つ(int mode)
