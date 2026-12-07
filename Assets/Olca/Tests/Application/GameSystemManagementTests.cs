@@ -1534,6 +1534,7 @@ namespace Olca.Tests.Application
         [Test] public void 外界Pauseの分類配置はダンジョン側の表示と矩形を復元する()
         {
             var panel=new GameplayPanelFactory(host.transform,Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),null).Pause();panel.SetActive(true);var view=panel.AddComponent<GameplayPauseView>();view.Initialize(()=>true);
+            Assert.AreEqual("再開",panel.transform.Find("ResumeButton").GetComponentInChildren<Text>().text);Assert.AreEqual("チェックポイント\nから再開",panel.transform.Find("LoadCheckpointButton").GetComponentInChildren<Text>().text,"現在状態の再開と保存時点の読込を区別する");
             var item=(RectTransform)panel.transform.Find("OutsideItemsButton");var before=item.anchoredPosition;var size=item.sizeDelta;var heading=panel.GetComponentsInChildren<Text>().Single(x=>x.name=="PausePlayHeading");var title=heading.text;
             view.SetOutsidePresentation(true);Assert.AreEqual(new Vector2(-480,0),item.anchoredPosition);Assert.AreEqual(new Vector2(360,88),item.sizeDelta);Assert.AreEqual("探索",heading.text);
             foreach(var name in new[]{"LoadCheckpointButton","OwnedCardsButton","RetreatButton"})Assert.IsFalse(panel.transform.Find(name).gameObject.activeSelf);

@@ -274,7 +274,7 @@ namespace Olca.Presentation.Management
         public GameObject Pause()
         {
             var panel=Panel("PauseOverlay",true);panel.GetComponent<Image>().color=new Color(.025f,.07f,.10f,.13f);
-            foreach(var pair in new[]{("ResumeButton","再開"),("LoadCheckpointButton","続きから"),("KeyboardSettingsButton","キー設定"),("GamepadSettingsButton","パッド設定"),("VibrationSetting",""),("TransformationAnimationSetting",""),("OwnedCardsButton","所持カード"),("OutsideItemsButton","探索アイテム"),("OutsideEquipmentButton","装備・パーツ"),("OutsideKamuiButton","神依切替"),("OutsideFastTravelButton","全体マップ\n移動"),("OutsideObjectivesButton","目的・依頼"),("RetreatButton","撤退して\n帰還"),("AudioSettingsButton","音量設定"),("DialogueTextSpeedButton","")})
+            foreach(var pair in new[]{("ResumeButton","再開"),("LoadCheckpointButton","チェックポイント\nから再開"),("KeyboardSettingsButton","キー設定"),("GamepadSettingsButton","パッド設定"),("VibrationSetting",""),("TransformationAnimationSetting",""),("OwnedCardsButton","所持カード"),("OutsideItemsButton","探索アイテム"),("OutsideEquipmentButton","装備・パーツ"),("OutsideKamuiButton","神依切替"),("OutsideFastTravelButton","全体マップ\n移動"),("OutsideObjectivesButton","目的・依頼"),("RetreatButton","撤退して\n帰還"),("AudioSettingsButton","音量設定"),("DialogueTextSpeedButton","")})
                 LiquidGlassMenu.Button(Button(pair.Item1,pair.Item2,panel.transform,new Vector2(.5f,.5f),Vector2.zero));
             LayoutPauseMenu(panel);panel.transform.Find("OutsideEquipmentButton").gameObject.SetActive(false);panel.transform.Find("OutsideKamuiButton").gameObject.SetActive(false);panel.transform.Find("OutsideFastTravelButton").gameObject.SetActive(false);panel.transform.Find("OutsideObjectivesButton").gameObject.SetActive(false);return panel;
         }
