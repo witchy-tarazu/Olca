@@ -2217,6 +2217,21 @@ namespace Olca.Tests.Integration
     [TestFixture]
     public class InputBindingEditTests
     {
+        [TestCase(false)] [TestCase(true)]
+        public void 入力634の押出し先と第三枠の新規競合は正逆とも原子的に拒否し合法交換は通す(bool reverse)
+        {
+            var jump=("keyboard","exploration","jump");var dash=("keyboard","exploration","dash");var attack=("keyboard","battle","attack");var other=("keyboard","menu","other");
+            var values=new Dictionary<(string,string,string),string>{{jump,reverse?"F12":"J"},{dash,reverse?"J":"F12"},{attack,"J"},{other,"K"}};var profile=new InputBindingProfile(values,new (string,string,string)[0]);var edit=profile.BeginEdit();var moving=reverse?dash:jump;var pushed=reverse?jump:dash;
+            bool Conflict((string,string,string) x,(string,string,string) y)=>(x==attack&&(y==jump||y==dash))||(y==attack&&(x==jump||x==dash));
+            Assert.IsFalse(edit.TryAssign(moving,"F12",out var error,Conflict));StringAssert.Contains("重複",error);CollectionAssert.AreEquivalent(values,edit.Draft);
+            Assert.IsTrue(edit.TryAssign(moving,"K",out error,Conflict),error);Assert.IsTrue(edit.TryAssign(moving,"F12",out error,Conflict),error);Assert.AreEqual("K",edit.Draft[pushed]);Assert.AreEqual("J",edit.Draft[attack]);Assert.AreEqual("K",edit.Draft[other]);CollectionAssert.AreEquivalent(values,profile.Bindings);
+        }
+        [Test] public void 入力634の旧重複と変更なしと無関係な編集は新規競合として拒否しない()
+        {
+            var first=("keyboard","a","first");var second=("keyboard","b","second");var other=("keyboard","c","other");var values=new Dictionary<(string,string,string),string>{{first,"J"},{second,"J"},{other,"K"}};var original=new InputBindingProfile(values,new (string,string,string)[0]);var edit=original.BeginEdit();bool Conflict((string,string,string) x,(string,string,string) y)=>(x==first&&y==second)||(x==second&&y==first);
+            Assert.IsTrue(edit.TryAssign(first,"J",out var error,Conflict),error);Assert.IsTrue(edit.TryAssign(other,"L",out error,Conflict),error);var reread=new InputBindingProfile(edit.Preview().Bindings,new (string,string,string)[0]);Assert.AreEqual("J",reread.Bindings[first]);Assert.AreEqual("J",reread.Bindings[second]);Assert.AreEqual("L",reread.Bindings[other]);CollectionAssert.AreEquivalent(values,original.Bindings);
+        }
+
         [TestCase(false)] [TestCase(true)] public void 外界カード専用割当は旧完全形式へ一行だけ追加し既存Dungeon値を維持する(bool gamepad)
         {
             var defaults=gamepad?Olca.Unity.UnityInputProvider.CreateDefaultGamepadProfile():Olca.Unity.UnityInputProvider.CreateDefaultKeyboardProfile();var key=(Device:gamepad?"gamepad":"keyboard",Context:"outside",Action:"CardPrimary");var old=defaults.Bindings.Where(p=>p.Key!=key).ToDictionary(p=>p.Key,p=>p.Value);var before=old.ToArray();var migrated=Olca.Unity.UnityInputProvider.DecodeSelectionSlots(old,gamepad);Assert.AreEqual(gamepad?"North":"F",migrated.Bindings[key]);foreach(var p in before)Assert.AreEqual(p.Value,migrated.Bindings[p.Key]);CollectionAssert.AreEquivalent(before,old.ToArray());var again=Olca.Unity.UnityInputProvider.DecodeSelectionSlots(migrated.Bindings.ToDictionary(p=>p.Key,p=>p.Value),gamepad);CollectionAssert.AreEquivalent(migrated.Bindings,again.Bindings);

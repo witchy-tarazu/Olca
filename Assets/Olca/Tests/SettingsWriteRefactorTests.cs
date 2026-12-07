@@ -16,6 +16,14 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        [TestCase(false)] [TestCase(true)]
+        public void 入力634の設定画面は押出し新規重複を保存せず旧保存と合法交換を維持する(bool reverse)
+        {
+            var jump=("keyboard","exploration","JumpPrimary");var dash=("keyboard","exploration","DashPrimary");var attack=("keyboard","battle","AttackPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(jump,reverse?"F12":"J",out _));Assert.IsTrue(edit.TryAssign(dash,reverse?"J":"F12",out _));Assert.IsTrue(edit.TryAssign(attack,"J",out _));var old=edit.Preview();var moving=reverse?dash:jump;var pushed=reverse?jump:dash;string dir=Path.Combine(Path.GetTempPath(),"input634-"+Guid.NewGuid().ToString("N"));var store=new KeyboardBindingFileStore(dir);var go=new UnityEngine.GameObject("Input634Settings",typeof(UnityEngine.RectTransform));
+            try{Assert.IsTrue(store.TrySave(old,out var error),error);var before=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(before,File.ReadAllBytes(store.ActivePath));int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{writes++;return store.TrySave(p,out var e)?null:e;});view.Open(loaded);var assign=view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic);var save=view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic);assign.Invoke(view,new object[]{moving,"F12"});save.Invoke(view,null);Assert.AreEqual(1,writes);CollectionAssert.AreEqual(before,File.ReadAllBytes(store.ActivePath));
+                assign.Invoke(view,new object[]{moving,"K"});assign.Invoke(view,new object[]{moving,"F12"});save.Invoke(view,null);Assert.AreEqual(2,writes);Assert.IsTrue(store.TryRead(out var current,out error),error);Assert.AreEqual("F12",current.Bindings[moving]);Assert.AreEqual("K",current.Bindings[pushed]);Assert.AreEqual("J",current.Bindings[attack]);foreach(var pair in old.Bindings)if(pair.Key!=moving&&pair.Key!=pushed)Assert.AreEqual(pair.Value,current.Bindings[pair.Key]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
         [TestCase(0)] [TestCase(1)] [TestCase(2)] [TestCase(3)]
         public void 外界633のPadカード取得は合法な二枠だけ交換し既定の共有を保つ(int mode)
         {

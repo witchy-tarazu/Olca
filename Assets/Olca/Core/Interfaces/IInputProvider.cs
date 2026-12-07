@@ -132,6 +132,18 @@ namespace Olca.Core.Domain
             candidate[slot] = binding;
             // 交換で相手の必須操作を未割当にする場合も、全体を変更せず拒否する。
             if (!committed.Validate(candidate, out error)) return false;
+            // 押し出された側も含め、今回増える編集時競合だけ拒否する。旧来の同じペア・同じキーは維持する。
+            if (editingConflict != null) {
+                var assigned = candidate.Where(p => p.Value != null).ToArray();
+                for (int i = 0; i < assigned.Length; i++) for (int j = i + 1; j < assigned.Length; j++) {
+                    var first = assigned[i]; var second = assigned[j];
+                    if (first.Key.Device != second.Key.Device || first.Value != second.Value ||
+                        draft[first.Key] == first.Value && draft[second.Key] == second.Value) continue;
+                    if (editingConflict(first.Key, second.Key) || editingConflict(second.Key, first.Key)) {
+                        error = "交換により同じ場面の操作が重複します。割当は変更していません。"; return false;
+                    }
+                }
+            }
             draft = candidate;
             return true;
         }
