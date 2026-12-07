@@ -17,6 +17,24 @@ namespace Olca.Tests
     public class SettingsWriteRefactorTests
     {
         [TestCase(false)] [TestCase(true)]
+        public void 外界636の上枠アイテムと固有攻撃は明示編集だけで対称交換する(bool reverse)
+        {
+            var original=UnityInputProvider.CreateDefaultKeyboardProfile();var inspect=("keyboard","outside","ItemUp");var attack=("keyboard","battle","AttackPrimary");var go=new UnityEngine.GameObject("Outside636Settings",typeof(UnityEngine.RectTransform));InputBindingProfile saved=null;
+            try{var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),value=>{saved=value;return null;});view.Open(original);view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{reverse?attack:inspect,reverse?"Digit1":"Z"});view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual("Z",saved.Bindings[inspect]);Assert.AreEqual("Digit1",saved.Bindings[attack]);Assert.IsTrue(UnityInputProvider.ValidateKeyboardProfile(saved,out var error),error);foreach(var pair in original.Bindings)if(pair.Key!=inspect&&pair.Key!=attack)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);}
+        }
+        [Test] public void 外界636の旧上枠アイテム攻撃重複は読込取消と無関係保存で維持する()
+        {
+            var inspect=("keyboard","outside","ItemUp");var attack=("keyboard","battle","AttackPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(inspect,"Z",out _));Assert.IsTrue(edit.TryAssign(("keyboard","exploration","DashPrimary"),"F12",out _));var old=edit.Preview();string dir=Path.Combine(Path.GetTempPath(),"outside636-"+Guid.NewGuid().ToString("N"));var store=new KeyboardBindingFileStore(dir);var go=new UnityEngine.GameObject("Outside636Legacy",typeof(UnityEngine.RectTransform));
+            try{Assert.IsTrue(store.TrySave(old,out var error),error);var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),value=>{writes++;return store.TrySave(value,out var e)?null:e;});var assign=view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic);var unrelated=("keyboard","battle","DownSecondary");view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"F11"});view.DiscardAndClose();Assert.AreEqual(0,writes);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));view.Open(loaded);assign.Invoke(view,new object[]{unrelated,"F11"});view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.AreEqual(1,writes);Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual("Z",reread.Bindings[inspect]);Assert.AreEqual("Z",reread.Bindings[attack]);Assert.AreEqual("F12",reread.Bindings[("keyboard","exploration","DashPrimary")]);Assert.AreEqual("F11",reread.Bindings[unrelated]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
+        [Test] public void 外界636の上枠アイテム交換は新しい押出し重複を原子的に拒否する()
+        {
+            var inspect=("keyboard","outside","ItemUp");var attack=("keyboard","battle","AttackPrimary");var jump=("keyboard","exploration","JumpPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(jump,"K",out _));Assert.IsTrue(edit.TryAssign(inspect,"J",out _));Assert.IsTrue(edit.TryAssign(attack,"J",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(inspect,"K",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);
+            Assert.IsFalse(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside","ItemUp"),("gamepad","battle","AttackPrimary")));
+        }
+        [TestCase(false)] [TestCase(true)]
         public void 外界635の調べると固有攻撃は明示編集だけで対称交換する(bool reverse)
         {
             var original=UnityInputProvider.CreateDefaultKeyboardProfile();var inspect=("keyboard","outside","InteractionPrimary");var attack=("keyboard","battle","AttackPrimary");var go=new UnityEngine.GameObject("Outside635Settings",typeof(UnityEngine.RectTransform));InputBindingProfile saved=null;
