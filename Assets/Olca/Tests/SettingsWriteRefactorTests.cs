@@ -16,6 +16,28 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        [TestCase("DashPrimary",false)] [TestCase("DashPrimary",true)]
+        [TestCase("DashSecondary",false)] [TestCase("DashSecondary",true)]
+        public void 外界630のダッシュと攻撃は明示編集だけで対称交換する(string dashAction,bool reverse)
+        {
+            var original=UnityInputProvider.CreateDefaultKeyboardProfile();var dash=("keyboard","exploration",dashAction);var attack=("keyboard","battle","AttackPrimary");
+            var edit=original.BeginEdit();string dashKey=original.Bindings[dash];
+            Assert.IsTrue(edit.TryAssign(reverse?attack:dash,reverse?dashKey:"Z",out var error,UnityInputProvider.OutsideAttackJumpEditingConflict),error);
+            var saved=edit.Preview();Assert.AreEqual("Z",saved.Bindings[dash]);Assert.AreEqual(dashKey,saved.Bindings[attack]);
+            foreach(var pair in original.Bindings)if(pair.Key!=dash&&pair.Key!=attack)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key]);
+            Assert.IsTrue(UnityInputProvider.ValidateKeyboardProfile(saved,out error),error);
+            // 旧UI生成の重複を読む際には、新しい編集制約を遡及しない。
+            var legacy=original.BeginEdit();Assert.IsTrue(legacy.TryAssign(dash,"Z",out error));var duplicate=legacy.Preview();
+            var loaded=UnityInputProvider.DecodeSelectionSlots(duplicate.Bindings.ToDictionary(p=>p.Key,p=>p.Value),false);
+            Assert.AreEqual("Z",loaded.Bindings[dash]);Assert.AreEqual("Z",loaded.Bindings[attack]);
+        }
+        [Test] public void 外界630の複数衝突は原子的に拒否し別場面のPad共有は維持する()
+        {
+            var original=UnityInputProvider.CreateDefaultKeyboardProfile();var legacy=original.BeginEdit();Assert.IsTrue(legacy.TryAssign(("keyboard","exploration","DashPrimary"),"Z",out _));var duplicate=legacy.Preview();var edit=duplicate.BeginEdit();
+            Assert.IsFalse(edit.TryAssign(("keyboard","exploration","DashSecondary"),"Z",out var error,UnityInputProvider.OutsideAttackJumpEditingConflict));StringAssert.Contains("複数",error);CollectionAssert.AreEquivalent(duplicate.Bindings,edit.Draft);
+            var pad=UnityInputProvider.CreateDefaultGamepadProfile();Assert.IsTrue(UnityInputProvider.ValidateGamepadProfile(pad,out error),error);
+            Assert.IsFalse(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside","DashPrimary"),("gamepad","battle","CardPrimary")));
+        }
         [TestCase(false,false)] [TestCase(false,true)] [TestCase(true,false)] [TestCase(true,true)]
         public void 外界559の攻撃ジャンプは設定画面の明示編集だけで交換する(bool gamepad,bool reverse)
         {

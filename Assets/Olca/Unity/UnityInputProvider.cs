@@ -192,13 +192,13 @@ namespace Olca.Unity
             }
             return pairs;
         }
-        // 外界で同時に使うが旧設定では重複を保存できた2枠。明示編集時だけ既存の交換規則を使う。
+        // 外界で同時に使うが旧設定では重複を保存できた枠。明示編集時だけ既存の交換規則を使う。
         public static bool OutsideAttackJumpEditingConflict((string Device,string Context,string Action) a,(string Device,string Context,string Action) b)
         {
             if(a.Device!=b.Device||(a.Device!="keyboard"&&a.Device!="gamepad"))return false;
             string traversal=a.Device=="gamepad"?"outside":"exploration";
             bool Attack((string Device,string Context,string Action) slot)=>slot.Context=="battle"&&slot.Action=="AttackPrimary";
-            bool Jump((string Device,string Context,string Action) slot)=>slot.Context==traversal&&slot.Action=="JumpPrimary";
+            bool Jump((string Device,string Context,string Action) slot)=>slot.Context==traversal&&(slot.Action=="JumpPrimary"||a.Device=="keyboard"&&(slot.Action=="DashPrimary"||slot.Action=="DashSecondary"));
             return Attack(a)&&Jump(b)||Jump(a)&&Attack(b);
         }
         public static Olca.Core.Domain.InputBindingProfile NormalizeSelectionProfile(Olca.Core.Domain.InputBindingProfile profile,bool gamepad)
