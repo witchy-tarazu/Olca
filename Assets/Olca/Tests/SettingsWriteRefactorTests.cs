@@ -16,6 +16,31 @@ namespace Olca.Tests
 {
     public class SettingsWriteRefactorTests
     {
+        [TestCase(false)] [TestCase(true)]
+        public void 外界641のホイールと固有攻撃は実キー捕捉で対称交換する(bool reverse)
+        {
+            var prior=Keyboard.current;var keyboard=InputSystem.AddDevice<Keyboard>("Outside641Capture");var go=new UnityEngine.GameObject("Outside641Settings",typeof(UnityEngine.RectTransform));var wheel=("keyboard","outside","WheelPrimary");var attack=("keyboard","battle","AttackPrimary");var original=UnityInputProvider.CreateDefaultKeyboardProfile();InputBindingProfile saved=null;var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            try{var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{saved=p;return null;});view.Open(original);view.BeginCapture(reverse?attack:wheel);var update=view.GetType().GetMethod("Update",flags);InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();update.Invoke(view,null);InputSystem.QueueStateEvent(keyboard,new KeyboardState(reverse?Key.Tab:Key.Z));InputSystem.Update();update.Invoke(view,null);InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();view.GetType().GetMethod("Save",flags).Invoke(view,null);Assert.NotNull(saved);Assert.AreEqual("Z",saved.Bindings[wheel]);Assert.AreEqual("Tab",saved.Bindings[attack]);foreach(var pair in original.Bindings)if(pair.Key!=wheel&&pair.Key!=attack)Assert.AreEqual(pair.Value,saved.Bindings[pair.Key],pair.Key.ToString());Assert.IsTrue(UnityInputProvider.ValidateKeyboardProfile(saved,out var error),error);Assert.IsFalse(UnityInputProvider.OutsideAttackJumpEditingConflict(("gamepad","outside","WheelPrimary"),("gamepad","battle","AttackPrimary")),"Padは未実証のため対象外");
+            }finally{UnityEngine.Object.DestroyImmediate(go);InputSystem.QueueStateEvent(keyboard,new KeyboardState());InputSystem.Update();InputSystem.RemoveDevice(keyboard);if(prior!=null&&prior.added)prior.MakeCurrent();}
+        }
+        [Test] public void 外界641のホイール交換は第三枠への新規重複を原子的に拒否する()
+        {
+            var wheel=("keyboard","outside","WheelPrimary");var attack=("keyboard","battle","AttackPrimary");var jump=("keyboard","exploration","JumpPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(jump,"K",out _));Assert.IsTrue(edit.TryAssign(wheel,"J",out _));Assert.IsTrue(edit.TryAssign(attack,"J",out _));var old=edit.Preview();edit=old.BeginEdit();Assert.IsFalse(edit.TryAssign(wheel,"K",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);Assert.IsTrue(edit.TryAssign(wheel,"J",out _,UnityInputProvider.OutsideAttackJumpEditingConflict));CollectionAssert.AreEquivalent(old.Bindings,edit.Draft);
+        }
+        [TestCase("Space")] [TestCase("Escape")]
+        public void 外界641のホイールは交換追加後も固定予約キーを編集で拒否する(string key)
+        {
+            var original=UnityInputProvider.CreateDefaultKeyboardProfile();var go=new UnityEngine.GameObject("Outside641Reserved",typeof(UnityEngine.RectTransform));InputBindingProfile saved=null;
+            try{var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{saved=p;return null;});view.Open(original);view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{("keyboard","outside","WheelPrimary"),key});view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);Assert.NotNull(saved);CollectionAssert.AreEquivalent(original.Bindings,saved.Bindings);
+            }finally{UnityEngine.Object.DestroyImmediate(go);}
+        }
+        [TestCase(false)] [TestCase(true)]
+        public void 外界641の旧ホイール攻撃重複は読込取消と無関係保存でも維持する(bool saveUnrelated)
+        {
+            var slot=("keyboard","outside","WheelPrimary");var edit=UnityInputProvider.CreateDefaultKeyboardProfile().BeginEdit();Assert.IsTrue(edit.TryAssign(slot,"Z",out _));Assert.IsTrue(edit.TryAssign(("keyboard","exploration","DashPrimary"),"F12",out _));var old=edit.Preview();string dir=Path.Combine(Path.GetTempPath(),"outside641-"+Guid.NewGuid().ToString("N"));var store=new KeyboardBindingFileStore(dir);var go=new UnityEngine.GameObject("Outside641Legacy",typeof(UnityEngine.RectTransform));
+            try{Assert.IsTrue(store.TrySave(old,out var error),error);var bytes=File.ReadAllBytes(store.ActivePath);Assert.IsTrue(store.TryRead(out var loaded,out error),error);CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));using(var provider=new UnityInputProvider()){Assert.IsTrue(provider.TryRestoreKeyboardProfile(loaded,out error),error);Assert.AreEqual("Z",provider.KeyboardProfile.Bindings[slot]);Assert.AreEqual("F12",provider.KeyboardProfile.Bindings[("keyboard","exploration","DashPrimary")]);}int writes=0;var view=go.AddComponent<Olca.Presentation.Field.GameplayKeyboardSettingsView>();view.Initialize(UnityEngine.Resources.Load<UnityEngine.Font>("OlcaUI/MenuText"),p=>{writes++;return store.TrySave(p,out var e)?null:e;});view.Open(loaded);view.GetType().GetMethod("Assign",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,new object[]{("keyboard","battle","DownSecondary"),"F11"});if(saveUnrelated)view.GetType().GetMethod("Save",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(view,null);view.DiscardAndClose();Assert.AreEqual(saveUnrelated?1:0,writes);if(!saveUnrelated)CollectionAssert.AreEqual(bytes,File.ReadAllBytes(store.ActivePath));Assert.IsTrue(store.TryRead(out var reread,out error),error);Assert.AreEqual("Z",reread.Bindings[slot]);Assert.AreEqual("Z",reread.Bindings[("keyboard","battle","AttackPrimary")]);Assert.AreEqual("F12",reread.Bindings[("keyboard","exploration","DashPrimary")]);Assert.AreEqual(saveUnrelated?"F11":"S",reread.Bindings[("keyboard","battle","DownSecondary")]);
+            }finally{UnityEngine.Object.DestroyImmediate(go);if(Directory.Exists(dir))Directory.Delete(dir,true);}
+        }
         // 実Keyboardの単一キー捕捉→通常View編集→保存を通し、固定Pauseとの新規競合だけ拒否する。
         [TestCase("Z","Escape","Z")] [TestCase("K","Escape","K")]
         [TestCase("Z","K","K")] [TestCase("Escape","K","K")]
