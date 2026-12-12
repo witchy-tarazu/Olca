@@ -129,7 +129,7 @@ namespace Olca.Core.Logic.Integration
             return width<=viewport?width*.5f:System.Math.Max(viewport*.5f-1,System.Math.Min(target,width-viewport*.5f+1));
         }
     }
-    public enum OutsideCardUseRestriction { None, EmptyHand, UnsupportedCard, UnsupportedLocation, InsufficientGauge, UnsupportedTrajectory }
+    public enum OutsideCardUseRestriction { None, EmptyHand, UnsupportedCard, UnsupportedLocation, InsufficientGauge, UnsupportedTrajectory, RequiresGrounded }
     /// <summary>外界での開始可否だけを持つ試用登録。カード性能/hashやDungeonの設定は変更しない。</summary>
     public sealed class OutsideCardUseDefinition
     {
@@ -426,7 +426,9 @@ namespace Olca.Core.Logic.Integration
         public void ObserveAttackBoundary(int facing,bool grounded){if(Core.Facing!=facing||Core.IsGrounded!=grounded)CancelAttackReservation();}
         // 別マップの登録済み標的には剣・直進弾を許可。ボムと溜め攻撃は未登録。
         private static bool SupportsCardLocation(Card card,string mapId)=>mapId==null||mapId==OutsideTrialRoute.AnnexMapId&&(HealDefinition(card)||ShieldDefinition(card)||ShotDefinition(card)||SwordDefinition(card)||BombDefinition(card));
-        private bool SupportedCard(Card card)=>SupportsCardLocation(card,Core.TrialMapId)&&Core.Definition.Id=="validation-landing-32"&&(HealDefinition(card)||SwordDefinition(card)||ShieldDefinition(card)||ShotDefinition(card)||BombDefinition(card))&&(Core.IsGrounded||OutsideCardUseDefinition.AllowsAir(card))&&(!BombDefinition(card)||CanPlanBomb());
+        private bool IsCardMapSupported(Card card)=>SupportsCardLocation(card,Core.TrialMapId)&&Core.Definition.Id=="validation-landing-32";
+        private bool RequiresGroundedCard(Card card)=>IsCardMapSupported(card)&&!Core.IsGrounded&&!OutsideCardUseDefinition.AllowsAir(card);
+        private bool SupportedCard(Card card)=>IsCardMapSupported(card)&&(HealDefinition(card)||SwordDefinition(card)||ShieldDefinition(card)||ShotDefinition(card)||BombDefinition(card))&&(Core.IsGrounded||OutsideCardUseDefinition.AllowsAir(card))&&(!BombDefinition(card)||CanPlanBomb());
         // 使用受付ではない読取案内。予約/前後隙を無視して「使用可能」と断言しない。
         public OutsideCardUseRestriction SelectedCardRestriction
         {
@@ -434,6 +436,8 @@ namespace Olca.Core.Logic.Integration
                 var card=Cards?.SelectedCard;if(card==null)return OutsideCardUseRestriction.EmptyHand;
                 if(!(HealDefinition(card)||SwordDefinition(card)||ShieldDefinition(card)||ShotDefinition(card)||BombDefinition(card)))return OutsideCardUseRestriction.UnsupportedCard;
                 if(BombDefinition(card)&&Core.IsGrounded&&!CanPlanBomb())return OutsideCardUseRestriction.UnsupportedTrajectory;
+                if(RequiresGroundedCard(card)&&(!BombDefinition(card)||CanPlanBomb()))
+                    return Core.CardGauge.CurrentUnits<(long)card.GetFinalCost()*OutsideCardGauge.UnitsPerPoint?OutsideCardUseRestriction.InsufficientGauge:OutsideCardUseRestriction.RequiresGrounded;
                 if(!SupportedCard(card))return OutsideCardUseRestriction.UnsupportedLocation;
                 return Core.CardGauge.CurrentUnits<(long)card.GetFinalCost()*OutsideCardGauge.UnitsPerPoint?OutsideCardUseRestriction.InsufficientGauge:OutsideCardUseRestriction.None;
             }
@@ -549,7 +553,11 @@ namespace Olca.Core.Logic.Integration
             if(expected==null||!ReferenceEquals(expected,Cards?.SelectedCard)||Cards.HandRevision!=revision){error="現在の手札を選択してください";return false;}
             if(!(HealDefinition(expected)||SwordDefinition(expected)||ShieldDefinition(expected)||ShotDefinition(expected)||BombDefinition(expected))){error="このカードの外界発動は未対応です";}
             else if(BombDefinition(expected)&&!TryPlanBomb(expected,out bombPlan,out error)){}
-            else if(!SupportedCard(expected)){error=Core.Definition.Id=="validation-landing-32"&&SupportsCardLocation(expected,Core.TrialMapId)?"このカードはクウチュウでシヨウできません":"このバショではシヨウできません";}
+            else if(RequiresGroundedCard(expected)){
+                // 着地の案内は選択と接地状態から描画し、着地後に古い拒否を残さない。
+                error="このカードはクウチュウでシヨウできません";CardUseMessage=null;CardUseMessageFrame=-1;return false;
+            }
+            else if(!SupportedCard(expected)){error="このバショではシヨウできません";}
             else if(!TryInitialPower(expected,out resolvedPower,out error)){}
             else if(!Cards.TryConsumeSelected(expected,revision,Core.CardGauge,out _)){error="カードゲージが不足しています";}
             if(error!=null){CardUseMessage=error;CardUseMessageFrame=Core.Frame;return false;}

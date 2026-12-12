@@ -649,6 +649,39 @@ namespace Olca.Tests.Battle
                 Frames(s,1);Assert.AreEqual(frame+1,s.Core.Frame);Assert.AreEqual(107,s.TrialTarget.CurrentHp);
             }
         }
+        [Test]
+        public void 外界ショットの着地案内は空中だけで発動や消費を変えない()
+        {
+            using(var s=Outside271(TrialInitialCardDefinitions.Shot,out _))using(var lease=s.AttachPresentation()){
+                Go(s,17*60000);
+                var card=s.Cards.SelectedCard;long revision=s.Cards.HandRevision,gauge=s.Core.CardGauge.CurrentUnits;
+                s.TickTraversal(0,true,true);
+                Assert.IsFalse(s.Core.IsGrounded);
+                Assert.AreEqual(OutsideCardUseRestriction.RequiresGrounded,lease.SelectedCardRestriction);
+                Assert.IsFalse(s.ProcessCardUseInput(true,false,false,0,0,out var error));
+                Assert.AreEqual("このカードはクウチュウでシヨウできません",error);
+                Assert.AreEqual(revision,s.Cards.HandRevision);Assert.AreEqual(gauge,s.Core.CardGauge.CurrentUnits);
+                Assert.IsFalse(s.IsAttacking);
+                for(int i=0;i<90&&!s.Core.IsGrounded;i++)s.TickTraversal(0);
+                Assert.IsTrue(s.Core.IsGrounded);Assert.AreEqual(OutsideCardUseRestriction.None,lease.SelectedCardRestriction);
+                Assert.IsNull(lease.CardUseMessage);
+                Assert.IsTrue(s.ProcessCardUseInput(true,false,false,0,0,out error),error);
+                Assert.AreEqual(revision+1,s.Cards.HandRevision);
+                Assert.AreEqual(gauge-card.GetFinalCost()*OutsideCardGauge.UnitsPerPoint,s.Core.CardGauge.CurrentUnits);
+            }
+        }
+        [TestCase(TrialInitialCardDefinitions.Shot,OutsideCardUseRestriction.InsufficientGauge)]
+        [TestCase(TrialInitialCardDefinitions.AirShot,OutsideCardUseRestriction.None)]
+        public void 着地案内はゲージ不足やエアショットと区別する(string id,OutsideCardUseRestriction expected)
+        {
+            using(var s=Outside271(id,out _))using(var lease=s.AttachPresentation()){
+                Go(s,17*60000);
+                if(id==TrialInitialCardDefinitions.Shot)Assert.IsTrue(s.Core.CardGauge.TrySpend(100));
+                s.TickTraversal(0,true,true);
+                Assert.IsFalse(s.Core.IsGrounded);Assert.AreEqual(expected,lease.SelectedCardRestriction);
+                if(id==TrialInitialCardDefinitions.AirShot)Assert.IsTrue(s.ProcessCardUseInput(true,false,false,0,0,out var error),error);
+            }
+        }
         private static OutsideExplorationSession Outside271(string id,out CheckpointDefinitions defs)
         {
             var f=new SimpleCardFactory();var source=f.CreateStarterDeck().GetAllCards().Select(c=>c.Id=="sword"?f.CreateById(id):c).ToArray();defs=DungeonCheckpointSession.CreateDefault(DungeonConfig.CreateTestDungeon(8,30,2),new Deck(source.ToList())).Definitions;

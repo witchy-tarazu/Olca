@@ -351,6 +351,7 @@ namespace Olca.Presentation.Exploration
                 case Olca.Core.Logic.Integration.OutsideCardUseRestriction.EmptyHand:return "カードが ありません";
                 case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedCard:return "選択カード: 探索では未対応";
                 case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedLocation:return "選択カード: ここでは使用できません";
+                case Olca.Core.Logic.Integration.OutsideCardUseRestriction.RequiresGrounded:return "選択カード: 着地して使えます";
                 case Olca.Core.Logic.Integration.OutsideCardUseRestriction.UnsupportedTrajectory:return "ボム: この地形は未対応（仮）";
                 case Olca.Core.Logic.Integration.OutsideCardUseRestriction.InsufficientGauge:return "選択カード: ゲージが不足しています";
                 default:return null;
