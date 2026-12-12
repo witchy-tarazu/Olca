@@ -382,8 +382,18 @@ namespace Olca.Tests
                 var remaining=deck.RemainingCount;var hand=battle.CustomScreen.CurrentHand.ToArray();var frame=battle.LogicalFrame;
                 refresh.Invoke(view,null);
                 var label=root.GetComponentsInChildren<Text>(true).Single(x=>x.name=="NextBattleCardLabel");
-                if(count==0){StringAssert.Contains("使い切りました",label.text);StringAssert.Contains("固有攻撃",label.text);StringAssert.DoesNotContain("センタク",label.text);}
-                else StringAssert.Contains("カスタムでセンタク",label.text);
+                battle.CustomGauge.SetGaugeMs(CustomGaugeSystem.MAX_GAUGE_MS - 1);
+                refresh.Invoke(view,null);
+                if (count == 0)
+                    Assert.AreEqual("カードを使い切りました\n固有攻撃・移動で戦う", label.text);
+                else
+                    Assert.AreEqual("カードなし / 固有攻撃・移動\nゲージ満タンでカード選択", label.text);
+                battle.CustomGauge.SetGaugeMs(CustomGaugeSystem.MAX_GAUGE_MS);
+                refresh.Invoke(view,null);
+                if (count == 0)
+                    Assert.AreEqual("カードを使い切りました\n固有攻撃・移動で戦う", label.text);
+                else
+                    Assert.AreEqual("カードなし  /  カスタムでセンタク", label.text);
                 // 空の表示確認でドローや使用・時間進行を起こさない。山札0でも手札はまだ使える。
                 Assert.AreEqual(remaining,deck.RemainingCount);CollectionAssert.AreEqual(hand,battle.CustomScreen.CurrentHand);
                 Assert.AreEqual(0,battle.CardUsage.RemainingCount);Assert.AreEqual(frame,battle.LogicalFrame);Assert.AreEqual(100,player.CurrentHp);

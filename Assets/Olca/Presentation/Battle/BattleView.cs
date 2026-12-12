@@ -107,10 +107,14 @@ namespace Olca.Presentation.Battle
             }
             nextCardLabel.transform.parent.gameObject.SetActive(true);
             var usage=battleSystem.CardUsage;var card=usage.CurrentCard;
-            nextCardLabel.text=card==null?
-                (battleSystem.CustomScreen.HasCardsToSelect?"カードなし  /  カスタムでセンタク":
-                    "カードを使い切りました\n固有攻撃・移動で戦う"):
-                "ツギ："+Olca.Presentation.CustomScreen.CustomDisplay.Katakana(Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayName(card))+"\nノコリ "+usage.RemainingCount+" マイ";
+            if (card != null)
+                nextCardLabel.text = "ツギ：" + Olca.Presentation.CustomScreen.CustomDisplay.Katakana(Olca.Presentation.CustomScreen.CustomDisplay.CardDisplayName(card)) + "\nノコリ " + usage.RemainingCount + " マイ";
+            else if (!battleSystem.CustomScreen.HasCardsToSelect)
+                nextCardLabel.text = "カードを使い切りました\n固有攻撃・移動で戦う";
+            else if (battleSystem.CustomGauge.IsFull)
+                nextCardLabel.text = "カードなし  /  カスタムでセンタク";
+            else
+                nextCardLabel.text = "カードなし / 固有攻撃・移動\nゲージ満タンでカード選択";
             RefreshRangeGuide(true);
         }
 
