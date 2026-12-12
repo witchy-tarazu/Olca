@@ -745,10 +745,14 @@ namespace Olca.Presentation.Battle
                     if(x%24<2)color=Color.Lerp(color,new Color(.3f,.82f,.88f,.9f),.3f);
                     colors[x]=color;fill[x]=color;
                 }
-                for(int y=0;y<Height;y++){
-                    float delta=Mathf.Abs(y);delta=Mathf.Min(delta,Height-delta);
+                // 光の循環距離は上下対称。同じ距離の行は丸め済みRGBAを共有する。
+                for(int y=0;y<=Height/2;y++){
+                    float delta=y;
                     float amount=Mathf.Exp(-delta*delta/(260f*260f))*.65f;
-                    for(int x=16;x<Width-16;x++)light[y*Width+x]=Color.Lerp(colors[x],new Color(.68f,1f,1f,.98f),amount);
+                    int row=y*Width;
+                    for(int x=16;x<Width-16;x++)light[row+x]=Color.Lerp(colors[x],new Color(.68f,1f,1f,.98f),amount);
+                    int mirror=Height-y;
+                    if(mirror<Height&&mirror!=y)System.Array.Copy(light,row,light,mirror*Width,Width);
                 }
             }
             private static Color32 TrackColor(int x,int y)
