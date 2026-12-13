@@ -426,6 +426,7 @@ namespace Olca.Core.Domain
                         HitCount = master.AdditionalEffectHitCount,
                         HitInvincibilityStages = effectType == AdditionalEffectType.MultiHit ? master.AdditionalEffectHitInvincibilityStages : null,
                         ChainCardId = master.ChainCardId,
+                        ImpactObstacleId = effectType == AdditionalEffectType.LaunchObstacleOnLine ? master.ImpactObstacleId : null,
                         Trigger = trigger
                     };
 

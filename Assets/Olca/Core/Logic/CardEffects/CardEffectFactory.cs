@@ -87,6 +87,17 @@ namespace Olca.Core.Logic.CardEffects
             if (card == null) return new NullEffect();
             if(card.AttackPowerBasisPoints!=0)throw new NotSupportedException("使用者攻撃力の明示解決が必要です");
 
+            if (card.Modifier.AdditionalEffects.Exists(e => e?.EffectType == AdditionalEffectType.LaunchObstacleOnLine))
+            {
+                var configured = card.Modifier.AdditionalEffects;
+                if (configured.Count != 1 || configured[0].Trigger != DerivativeTrigger.Immediate ||
+                    configured[0].Power <= 0 || string.IsNullOrWhiteSpace(configured[0].ImpactObstacleId) ||
+                    card.Category != CardCategory.Attack || TrialInitialCardDefinitions.IsId(card.Id) ||
+                    card.MoveMotionTime > 0 || card.AttackMotionTime > 0)
+                    throw new ArgumentException("置物射出は単独の即時攻撃効果として対象IDと正の衝突威力を設定してください");
+                return new ModifiableCardEffect(ResolveAttackTarget(card), hitStopFrames: hitStopFrames);
+            }
+
             if(TrialInitialCardDefinitions.IsId(card.Id)){
                 if(!TrialInitialCardDefinitions.IsResolved(card))throw new NotSupportedException("試用初期カードには登録定義由来の使用者解決copyが必要です");
                 return new ModifiableCardEffect(card.Id, hitStopFrames);

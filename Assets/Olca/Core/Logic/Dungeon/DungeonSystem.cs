@@ -1414,6 +1414,7 @@ namespace Olca.Core.Logic.Dungeon
                     w.Write("poison-definition-v1"); Text(w, e.PoisonKind); w.Write(e.PoisonIntervalFrames.HasValue);
                     if (e.PoisonIntervalFrames.HasValue) w.Write(e.PoisonIntervalFrames.Value);
                 }
+                if (e.EffectType == AdditionalEffectType.LaunchObstacleOnLine) Text(w, e.ImpactObstacleId);
                 var stages = e.HitInvincibilityStages;
                 if (stages != null) { w.Write("hit-invincibility-stages"); w.Write(stages.Length); foreach (bool enabled in stages) w.Write(enabled); }
             }

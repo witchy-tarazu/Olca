@@ -233,7 +233,10 @@ namespace Olca.Core.Domain
 
         // ========== 遅延効果 ==========
         /// <summary>遅延投擲効果（一定時間後に着弾地点で発動）</summary>
-        DelayedProjectile
+        DelayedProjectile,
+
+        /// <summary>明示した置物を射線の初接触で飛ばす。</summary>
+        LaunchObstacleOnLine
     }
 
     /// <summary>
@@ -294,6 +297,9 @@ namespace Olca.Core.Domain
         /// null の場合は自分自身を再発動
         /// </summary>
         public string ChainCardId { get; set; }
+
+        public string ImpactObstacleId { get; set; }
+
 
         /// <summary>
         /// チェイン効果の発動位置

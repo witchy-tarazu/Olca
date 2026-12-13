@@ -127,6 +127,9 @@ namespace Olca.Core.Domain.Master
         /// </summary>
         public string ChainCardId { get; set; }
 
+        public string ImpactObstacleId { get; set; }
+
+
         /// <summary>
         /// 追加効果の威力
         /// - ChainCardで自分自身を再発動する場合: 威力倍率（%）

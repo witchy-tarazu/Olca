@@ -130,7 +130,7 @@ namespace Olca.Core.Logic.CardEffects.Effects
             foreach(var effect in context.UsedCard.Modifier.AdditionalEffects){
                 if(effect.Trigger!=DerivativeTrigger.Immediate)continue;
                 if(effect.EffectType==AdditionalEffectType.DelayedProjectile){tiles.Clear();tiles.Add(new Vector2Int(origin.X+effect.TargetOffset.X*context.ForwardX,origin.Y+effect.TargetOffset.Y));}
-                if(effect.EffectType==AdditionalEffectType.Penetration){tiles.Clear();for(int x=origin.X+context.ForwardX;x>=0&&x<BattleField.GRID_WIDTH;x+=context.ForwardX)tiles.Add(new Vector2Int(x,origin.Y));}
+                if(effect.EffectType==AdditionalEffectType.Penetration||effect.EffectType==AdditionalEffectType.LaunchObstacleOnLine){tiles.Clear();for(int x=origin.X+context.ForwardX;x>=0&&x<BattleField.GRID_WIDTH;x+=context.ForwardX)tiles.Add(new Vector2Int(x,origin.Y));}
                 if(effect.EffectType==AdditionalEffectType.Spread){foreach(var tile in tiles.ToArray()){tiles.Add(new Vector2Int(tile.X-1,tile.Y));tiles.Add(new Vector2Int(tile.X+1,tile.Y));}}
             }
             return tiles;
@@ -150,6 +150,8 @@ namespace Olca.Core.Logic.CardEffects.Effects
 
             foreach (var effect in card.Modifier.AdditionalEffects) effect?.ValidateHitInvincibilityStages();
             var modifier = card.Modifier;
+            var launch = modifier.AdditionalEffects.Find(e => e.EffectType == AdditionalEffectType.LaunchObstacleOnLine);
+            if (launch != null) { ExecuteObstacleLaunchLine(context, launch); return; }
 
             // 最終的な威力を計算
             int finalDamage = card.GetFinalPower();
@@ -297,6 +299,53 @@ namespace Olca.Core.Logic.CardEffects.Effects
         /// 基本的な対象リストを取得
         /// </summary>
         // v1: ダンジョンは1マス=1論理座標。8座標/秒・60frame、最初の生存対象一体で消える。
+        private void ExecuteObstacleLaunchLine(BattleContext context, AdditionalEffect effect)
+        {
+            var field = context.Field;
+            var origin = context.GetEffectivePlayerPosition();
+            int forward = context.ForwardX;
+            if (!field.IsInBounds(origin) || (forward != 1 && forward != -1)) return;
+            var opponents = context.GetAliveOpponents();
+            CardTarget? At(Vector2Int tile) => opponents.Where(t => t.LogicalPosition == tile)
+                .Select(t => (CardTarget?)t).FirstOrDefault();
+            var card = context.UsedCard;
+            for (int x=origin.X+forward; x>=0 && x<BattleField.GRID_WIDTH; x+=forward)
+            {
+                var tile = new Vector2Int(x, origin.Y);
+                var obstacle = field.GetObstacle(tile);
+                if (obstacle != null)
+                {
+                    // A normal obstacle stops this configured line but is not launched or damaged.
+                    if (obstacle.IsDestroyed || obstacle.ObstacleId != effect.ImpactObstacleId) return;
+                    var last = tile;
+                    CardTarget? impact = null;
+                    for (int nextX=x+forward; nextX>=0 && nextX<BattleField.GRID_WIDTH; nextX+=forward)
+                    {
+                        var next = new Vector2Int(nextX, origin.Y);
+                        if (!field.CanMoveTo(next)) break;
+                        impact = At(next);
+                        if (impact.HasValue || field.IsOccupied(next)) break;
+                        last = next;
+                    }
+                    if (last != tile)
+                    {
+                        field.RemoveObstacle(tile);
+                        field.PlaceObstacle(last, obstacle);
+                    }
+                    impact?.TakeDamage(effect.Power, ElementType.None, AttackProperty.None, 0,
+                        context.Battle.DefaultHitInvincibilityMs, influence: context.Influence);
+                    return; // A stone impact replaces the projectile's own damage.
+                }
+                var target = At(tile);
+                if (target.HasValue)
+                {
+                    DealDamageToTargets(new List<CardTarget>{target.Value}, card.GetFinalPower(), card.GetFinalElement(),
+                        card.Properties, card.PoiseDamage, card.HitInvincibilityMs, context.Influence);
+                    return;
+                }
+            }
+        }
+
         private void RegisterInitialShot(BattleContext context)
         {
             var origin=context.GetEffectivePlayerPosition();long previous=0;
