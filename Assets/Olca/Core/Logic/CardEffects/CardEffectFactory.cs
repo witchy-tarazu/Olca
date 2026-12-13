@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Olca.Core.Domain;
+using Olca.Core.Logic.Battle;
 using Olca.Core.Logic.CardEffects.Effects;
 
 namespace Olca.Core.Logic.CardEffects
@@ -81,11 +82,63 @@ namespace Olca.Core.Logic.CardEffects
             return card.TargetType;
         }
 
+        private sealed class GuardCounterWaveEffect : ICardEffect
+        {
+            private readonly int power, guardFrames, framesPerCell;
+            internal GuardCounterWaveEffect(int power, int guardFrames, int framesPerCell)
+            { this.power = power; this.guardFrames = guardFrames; this.framesPerCell = framesPerCell; }
+
+            public void Execute(BattleContext context)
+            {
+                if (context.EnemySource != null || context.Player.IsDead || context.Battle.IsGameOver) return;
+                var expiry = DelayedEffect.InFrames(DelayedEffectType.Recovery, guardFrames);
+                expiry.ExecuteAction = context.Player.Guard.ArmSingleResponse(() => Launch(context));
+                context.Battle.DelayedEffects.RegisterDelayedEffect(expiry);
+            }
+
+            private void Launch(BattleContext context)
+            {
+                var origin = context.Player.GetLogicalPosition();
+                int direction = context.ForwardX;
+                if ((direction != 1 && direction != -1) || !context.Field.IsInBounds(origin)) return;
+                int count = direction == 1 ? BattleField.GRID_WIDTH - 1 - origin.X : origin.X;
+                if (count == 0) return;
+                var wave = DelayedEffect.InFrames(DelayedEffectType.Projectile, count * framesPerCell);
+                wave.TargetPosition = new Vector2Int(origin.X + direction * count, origin.Y);
+                var hit = new HashSet<Enemy>();
+                int visited = 0;
+                wave.OnAdvanced = effect => {
+                    int reached = (int)Math.Min(count, effect.ElapsedDisplayFrames / framesPerCell);
+                    while (visited < reached)
+                    {
+                        var tile = new Vector2Int(origin.X + (++visited) * direction, origin.Y);
+                        foreach (var enemy in context.Enemies)
+                            if (!enemy.IsDead && enemy.GetLogicalPosition() == tile && hit.Add(enemy))
+                                enemy.TakeDamage(power, ElementType.None, poiseDamage: 0);
+                    }
+                };
+                context.Battle.DelayedEffects.RegisterDelayedEffect(wave);
+            }
+        }
+
         public static ICardEffect CreateEffect(Card card) => CreateEffect(card, 0);
         public static ICardEffect CreateEffect(Card card, int hitStopFrames)
         {
             if (card == null) return new NullEffect();
             if(card.AttackPowerBasisPoints!=0)throw new NotSupportedException("使用者攻撃力の明示解決が必要です");
+
+            if (card.Modifier.AdditionalEffects.Exists(e => e?.EffectType == AdditionalEffectType.GuardCounterWave))
+            {
+                var configured = card.Modifier.AdditionalEffects;
+                var wave = configured[0];
+                if (configured.Count != 1 || wave.Trigger != DerivativeTrigger.Immediate ||
+                    wave.Power <= 0 || wave.CounterGuardFrames <= 0 || wave.CounterWaveFramesPerCell <= 0 ||
+                    wave.CounterWaveFramesPerCell > int.MaxValue / BattleField.GRID_WIDTH ||
+                    card.Category != CardCategory.Defense || TrialInitialCardDefinitions.IsId(card.Id) ||
+                    card.MoveMotionTime > 0 || card.AttackMotionTime > 0)
+                    throw new ArgumentException("ガード反撃波は単独の防御効果として正の威力・構え時間・セル間隔を設定してください");
+                return new GuardCounterWaveEffect(wave.Power, wave.CounterGuardFrames, wave.CounterWaveFramesPerCell);
+            }
 
             if (card.Modifier.AdditionalEffects.Exists(e => e?.EffectType == AdditionalEffectType.LaunchObstacleOnLine))
             {

@@ -94,8 +94,25 @@ namespace Olca.Core.Domain
     {
         public bool IsActive { get; private set; }
         public bool InterruptOnStagger { get; private set; }
+        private object responseOwner;
+        private System.Action response;
+        internal System.Action ArmSingleResponse(System.Action onBlock)
+        {
+            Set(true, true);
+            var owner = responseOwner = new object();
+            response = onBlock;
+            return () => { if (ReferenceEquals(owner, responseOwner)) Clear(); };
+        }
+
+        internal void NotifyBlocked()
+        {
+            var first = response;
+            response = null;
+            first?.Invoke();
+        }
         public void Set(bool active, bool interruptOnStagger)
         {
+            responseOwner = null; response = null;
             IsActive = active; InterruptOnStagger = active && interruptOnStagger;
         }
         public void Clear() => Set(false, false);

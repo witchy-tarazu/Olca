@@ -1415,6 +1415,9 @@ namespace Olca.Core.Logic.Dungeon
                     if (e.PoisonIntervalFrames.HasValue) w.Write(e.PoisonIntervalFrames.Value);
                 }
                 if (e.EffectType == AdditionalEffectType.LaunchObstacleOnLine) Text(w, e.ImpactObstacleId);
+                if (e.EffectType == AdditionalEffectType.GuardCounterWave) {
+                    w.Write(e.CounterGuardFrames); w.Write(e.CounterWaveFramesPerCell);
+                }
                 var stages = e.HitInvincibilityStages;
                 if (stages != null) { w.Write("hit-invincibility-stages"); w.Write(stages.Length); foreach (bool enabled in stages) w.Write(enabled); }
             }

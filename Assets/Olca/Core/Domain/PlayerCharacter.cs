@@ -562,7 +562,7 @@ namespace Olca.Core.Domain
                 if (frameHp.Active ? frameInvincible : invincibilityTimer.IsActive) return false;
 
                 // ガード通過後だけバリア/オーラへ計上する。防いだヒットは付随効果・弱点受理へ進めない。
-                if(Guard.Blocks(damage,attackProperties)){ReportCombatFeedback(CombatFeedbackKind.Guard);return false;}
+                if(Guard.Blocks(damage,attackProperties)){Guard.NotifyBlocked();ReportCombatFeedback(CombatFeedbackKind.Guard);return false;}
                 bool grass = attackElement == ElementType.Fire && TerrainState.ReceivesPanelEffects && (IsOnGrass?.Invoke() ?? false);
                 bool protectionPresent=HasBarrier||HasAura, wasBreaking=protection.WillBreak;
                 // 単独オーラは地形補正だけで閾値を判定し、消滅するヒットも全防御する。

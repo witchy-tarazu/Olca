@@ -236,7 +236,10 @@ namespace Olca.Core.Domain
         DelayedProjectile,
 
         /// <summary>明示した置物を射線の初接触で飛ばす。</summary>
-        LaunchObstacleOnLine
+        LaunchObstacleOnLine,
+
+        /// <summary>通常ガードが成立した最初の一回で、正面に貫通波を発射する。</summary>
+        GuardCounterWave
     }
 
     /// <summary>
@@ -299,6 +302,8 @@ namespace Olca.Core.Domain
         public string ChainCardId { get; set; }
 
         public string ImpactObstacleId { get; set; }
+        public int CounterGuardFrames { get; set; }
+        public int CounterWaveFramesPerCell { get; set; }
 
 
         /// <summary>

@@ -128,6 +128,8 @@ namespace Olca.Core.Domain.Master
         public string ChainCardId { get; set; }
 
         public string ImpactObstacleId { get; set; }
+        public int CounterGuardFrames { get; set; }
+        public int CounterWaveFramesPerCell { get; set; }
 
 
         /// <summary>
