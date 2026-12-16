@@ -121,11 +121,56 @@ namespace Olca.Core.Logic.CardEffects
             }
         }
 
+        private sealed class ConfiguredObstacleSensorEffect : ICardEffect
+        {
+            private readonly string obstacleId;
+            private readonly int hp, power, hitStopFrames;
+            private readonly ObstacleEffect.SensorWindow window;
+
+            internal ConfiguredObstacleSensorEffect(AdditionalEffect effect, int hitStopFrames)
+            {
+                // 効果種で識別する版付きの引数。旧マスター/保存にフィールドを追加しない。
+                // ChainCardId: sensor-v1|置物ID|耐久|起動f|設置寿命f|攻撃窓f|射線長
+                var parts = effect.ChainCardId?.Split('|');
+                bool Number(string value, out int result) => int.TryParse(value,
+                    System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out result);
+                if (parts == null || parts.Length != 7 || parts[0] != "sensor-v1" ||
+                    string.IsNullOrWhiteSpace(parts[1]) || parts[1] != parts[1].Trim() ||
+                    !Number(parts[2], out hp) || hp <= 0 || !Number(parts[3], out var arming) ||
+                    !Number(parts[4], out var lifetime) || !Number(parts[5], out var attack) ||
+                    !Number(parts[6], out var range) || range >= BattleField.GRID_WIDTH)
+                    throw new ArgumentException("置物感知の版または引数が不正です");
+                obstacleId = parts[1];
+                power = effect.Power;
+                this.hitStopFrames = hitStopFrames;
+                window = new ObstacleEffect.SensorWindow(arming, lifetime, attack, range);
+            }
+
+            public void Execute(BattleContext context)
+            {
+                var card = context.UsedCard;
+                new ObstacleEffect(new Vector2Int(context.ForwardX, 0), hp, obstacleId, window,
+                    (_, target) => target.TakeDamage(power, card.Element, card.Properties,
+                        card.PoiseDamage, card.HitInvincibilityMs, hitStopFrames, context.Influence))
+                    .Execute(context);
+            }
+        }
+
         public static ICardEffect CreateEffect(Card card) => CreateEffect(card, 0);
         public static ICardEffect CreateEffect(Card card, int hitStopFrames)
         {
             if (card == null) return new NullEffect();
             if(card.AttackPowerBasisPoints!=0)throw new NotSupportedException("使用者攻撃力の明示解決が必要です");
+
+            if (card.Modifier.AdditionalEffects.Exists(e => e?.EffectType == AdditionalEffectType.PlaceObstacleSensor))
+            {
+                var configured = card.Modifier.AdditionalEffects;
+                if (configured.Count != 1 || configured[0].Trigger != DerivativeTrigger.Immediate ||
+                    configured[0].Power <= 0 || card.Category != CardCategory.Attack ||
+                    TrialInitialCardDefinitions.IsId(card.Id) || card.MoveMotionTime > 0 || card.AttackMotionTime > 0)
+                    throw new ArgumentException("置物感知は単独の即時攻撃効果として正の威力と設定を必要とします");
+                return new ConfiguredObstacleSensorEffect(configured[0], hitStopFrames);
+            }
 
             if (card.Modifier.AdditionalEffects.Exists(e => e?.EffectType == AdditionalEffectType.GuardCounterWave))
             {

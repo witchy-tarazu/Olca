@@ -240,7 +240,10 @@ namespace Olca.Core.Domain
         LaunchObstacleOnLine,
 
         /// <summary>通常ガードが成立した最初の一回で、正面に貫通波を発射する。</summary>
-        GuardCounterWave
+        GuardCounterWave,
+
+        /// <summary>明示設定した前方置物の一回限りの感知窓。</summary>
+        PlaceObstacleSensor
     }
 
     /// <summary>

@@ -36,6 +36,104 @@ namespace Olca.Tests.CardEffects
             field = battle.Field;
         }
 
+        private List<Enemy> StartSensor(params Enemy[] targets)
+        {
+            player.MoveTo(new Vector2Int(1, 0));
+            battle = new BattleSystem(player, new List<Enemy>(targets), deck, logger: new MockLogger());
+            var hits = new List<Enemy>();
+            var effect = new ObstacleEffect(new Vector2Int(1, 0), 50, "sensor",
+                new ObstacleEffect.SensorWindow(1, 180, 44, 2), (_, target) => hits.Add(target));
+            effect.Execute(new BattleContext(battle, null));
+            battle.DelayedEffects.Update(17);
+            return hits;
+        }
+
+        private void Step(Enemy target, int x)
+        {
+            target.MoveTo(new Vector2Int(x, 0));
+            battle.DelayedEffects.Update(17);
+        }
+
+        [Test]
+        public void 感知窓_静止と一時移動では再命中しない()
+        {
+            var target = battle.Enemies[0];
+            target.MoveTo(new Vector2Int(5, 0));
+            var hits = StartSensor(target);
+            Step(target, 4);
+            Step(target, 4);
+            target.MoveTemporarily(new Vector2Int(3, 0));
+            battle.DelayedEffects.Update(17);
+            target.ReturnToOriginalPosition();
+            battle.DelayedEffects.Update(17);
+            CollectionAssert.AreEqual(new[] { target }, hits);
+        }
+
+        [Test]
+        public void 感知窓_発射中の確定移動と元セルへの復路で再命中する()
+        {
+            var target = battle.Enemies[0];
+            target.MoveTo(new Vector2Int(5, 0));
+            var hits = StartSensor(target);
+            Step(target, 4);
+            Step(target, 3);
+            Step(target, 4);
+            CollectionAssert.AreEqual(new[] { target, target, target }, hits);
+        }
+
+        [Test]
+        public void 感知窓_退場後の再進入を検出する()
+        {
+            var target = battle.Enemies[0];
+            target.MoveTo(new Vector2Int(5, 0));
+            var hits = StartSensor(target);
+            Step(target, 4);
+            Step(target, 5);
+            Assert.AreEqual(1, hits.Count);
+            Step(target, 4);
+            Assert.AreEqual(2, hits.Count);
+        }
+
+        [Test]
+        public void 感知窓_別の敵が同じセルへ入っても独立に命中する()
+        {
+            var first = battle.Enemies[0];
+            first.MoveTo(new Vector2Int(5, 0));
+            var second = new Enemy("other", "敵", 50, ElementType.None, new Vector2Int(0, 0));
+            var hits = StartSensor(first, second);
+            Step(first, 4);
+            first.MoveTo(new Vector2Int(5, 0));
+            Step(second, 4);
+            CollectionAssert.AreEqual(new[] { first, second }, hits);
+        }
+
+        [Test]
+        public void 感知窓_破壊後の移動には命中しない()
+        {
+            var target = battle.Enemies[0];
+            target.MoveTo(new Vector2Int(5, 0));
+            var hits = StartSensor(target);
+            Step(target, 4);
+            battle.Field.GetObstacle(new Vector2Int(2, 0)).TakeDamage(50);
+            Step(target, 3);
+            Assert.AreEqual(1, hits.Count);
+            Assert.IsNull(battle.Field.GetObstacle(new Vector2Int(2, 0)));
+        }
+
+        [Test]
+        public void 感知窓_発射前と終了後は内側の移動で発射しない()
+        {
+            var target = battle.Enemies[0];
+            var hits = StartSensor(target);
+            Step(target, 3);
+            Assert.IsEmpty(hits);
+            Step(target, 5);
+            Step(target, 4);
+            battle.DelayedEffects.Update(750);
+            Step(target, 3);
+            Assert.AreEqual(1, hits.Count);
+        }
+
         [Test]
         public void ObstacleEffectで指定位置に障害物が設置される()
         {
