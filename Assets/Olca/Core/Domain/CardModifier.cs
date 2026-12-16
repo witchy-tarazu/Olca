@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using System.Collections.Generic;
 
 namespace Olca.Core.Domain
@@ -248,6 +249,7 @@ namespace Olca.Core.Domain
     /// <summary>
     /// 追加効果の詳細（派生効果を含む）
     /// </summary>
+    [DataContract]
     public class AdditionalEffect
     {
         // 配列も複製し、元定義・加工結果・保存定義の間で変更を共有しない。
@@ -259,13 +261,20 @@ namespace Olca.Core.Domain
         }
         private bool[] hitInvincibilityStages;
         /// <summary>多段効果ごとの発生設定。nullはカード共通設定、trueの段だけ指定期間を使用する。</summary>
+        [DataMember]
         public bool[] HitInvincibilityStages
         {
             get => hitInvincibilityStages == null ? null : (bool[])hitInvincibilityStages.Clone();
             set => hitInvincibilityStages = value == null ? null : (bool[])value.Clone();
         }
+        [DataMember]
         public string PoisonKind { get; set; } = "poison";
+        [DataMember]
         public int? PoisonIntervalFrames { get; set; }
+        // DataContract の復元では初期化子が走らないため、欠落時だけ従来の毒種を補う。
+        [OnDeserializing]
+        private void SetDefaults(StreamingContext context) => PoisonKind = "poison";
+
         internal void ValidateHitInvincibilityStages()
         {
             if (EffectType == AdditionalEffectType.Poison && (string.IsNullOrWhiteSpace(PoisonKind) || PoisonIntervalFrames <= 0 ||
@@ -277,21 +286,26 @@ namespace Olca.Core.Domain
         }
 
         /// <summary>効果の種類</summary>
+        [DataMember]
         public AdditionalEffectType EffectType { get; set; }
 
         /// <summary>効果の威力（ダメージなど）</summary>
+        [DataMember]
         public int Power { get; set; }
 
         /// <summary>効果の持続時間（秒）- 状態異常の場合に使用</summary>
+        [DataMember]
         public float Duration { get; set; }
 
         /// <summary>ヒット回数（多段ヒットの場合）</summary>
+        [DataMember]
         public int HitCount { get; set; }
 
         /// <summary>
         /// 派生効果のトリガータイミング
         /// ヒット時に派生するか、ダメージ時に派生するかを指定
         /// </summary>
+        [DataMember]
         public DerivativeTrigger Trigger { get; set; }
 
         /// <summary>
@@ -299,10 +313,15 @@ namespace Olca.Core.Domain
         /// EffectTypeがChainCardの場合に使用
         /// null の場合は自分自身を再発動
         /// </summary>
+        [DataMember]
         public string ChainCardId { get; set; }
 
+        // 追加前の定義と同じ JSON を保つため、新しい3項目だけ既定値を省略する。
+        [DataMember(EmitDefaultValue = false)]
         public string ImpactObstacleId { get; set; }
+        [DataMember(EmitDefaultValue = false)]
         public int CounterGuardFrames { get; set; }
+        [DataMember(EmitDefaultValue = false)]
         public int CounterWaveFramesPerCell { get; set; }
 
 
@@ -310,24 +329,28 @@ namespace Olca.Core.Domain
         /// チェイン効果の発動位置
         /// EffectTypeがChainCardの場合に使用
         /// </summary>
+        [DataMember]
         public ChainEffectOrigin EffectOrigin { get; set; }
 
         /// <summary>
         /// 遅延時間（秒）
         /// EffectTypeがDelayedProjectileの場合に使用
         /// </summary>
+        [DataMember]
         public float DelayTime { get; set; }
 
         /// <summary>
         /// 着弾地点（プレイヤー位置からの相対座標）
         /// EffectTypeがDelayedProjectileの場合に使用
         /// </summary>
+        [DataMember]
         public Vector2Int TargetOffset { get; set; }
 
         /// <summary>
         /// 穴パネルで無効化されるか
         /// EffectTypeがDelayedProjectileの場合に使用
         /// </summary>
+        [DataMember]
         public bool CancelOnHole { get; set; }
     }
 

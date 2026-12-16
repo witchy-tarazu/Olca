@@ -81,6 +81,65 @@ namespace Olca.Tests.Battle
     // 8cb8f684の旧serializerで採取した固定bytes。期待値を新しいserializerから再生成しない。
     public sealed class LegacyCardPowerContractTests
     {
+        [Test]
+        public void 追加効果_既定値を含む現行入力は読み込めて旧形式で出力する()
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(
+                @"{""CounterGuardFrames"":0,""CounterWaveFramesPerCell"":0,""ImpactObstacleId"":null}");
+            var effect = PortableCheckpointJson.Deserialize<AdditionalEffect>(bytes);
+            var json = System.Text.Encoding.UTF8.GetString(PortableCheckpointJson.Serialize(effect));
+
+            Assert.AreEqual("poison", effect.PoisonKind);
+            StringAssert.DoesNotContain("CounterGuardFrames", json);
+            StringAssert.DoesNotContain("CounterWaveFramesPerCell", json);
+            StringAssert.DoesNotContain("ImpactObstacleId", json);
+            StringAssert.Contains(@"""ChainCardId"":null", json);
+            StringAssert.Contains(@"""DelayTime"":0", json);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void 追加効果_非既定値と定義ハッシュを輸送後も維持し反撃波と置物衝突が成立する(bool counter)
+        {
+            var card = Card.FromMaster(new Olca.Core.Domain.Master.CardMaster
+            {
+                Id = counter ? "counter" : "launch", Name = "輸送確認", Cost = 1,
+                Category = counter ? CardCategory.Defense : CardCategory.Attack,
+                IsInstantEffect = true, AdditionalEffectPower = 9,
+                AdditionalEffectTypes = counter ? "GuardCounterWave" : "LaunchObstacleOnLine",
+                CounterGuardFrames = counter ? 18 : 0, CounterWaveFramesPerCell = counter ? 3 : 0,
+                ImpactObstacleId = counter ? null : "block-01"
+            });
+            var bytes = PortableCheckpointJson.Serialize(PortableCardDefinition.Capture("effect", card));
+            var restored = PortableCheckpointJson.Deserialize<PortableCardDefinition>(bytes).Restore();
+            var effect = restored.Modifier.AdditionalEffects.Single();
+            Assert.AreEqual(counter ? 18 : 0, effect.CounterGuardFrames);
+            Assert.AreEqual(counter ? 3 : 0, effect.CounterWaveFramesPerCell);
+            Assert.AreEqual(counter ? null : "block-01", effect.ImpactObstacleId);
+            Assert.AreEqual(CollectionDisplay.DefinitionHash(card), CollectionDisplay.DefinitionHash(restored));
+            CollectionAssert.AreEqual(bytes, PortableCheckpointJson.Serialize(PortableCardDefinition.Capture("effect", restored)));
+
+            var player = new PlayerCharacter(100, new Vector2Int(1, 0));
+            var enemy = new Enemy("target", "敵", 50, ElementType.None, new Vector2Int(4, 0));
+            var battle = new BattleSystem(player, new List<Enemy> { enemy }, new Deck(new List<Card> { restored }), logger: new MockLogger());
+            if (!counter) battle.Field.PlaceObstacle(new Vector2Int(2, 0), new FieldObstacle("block-01", 50));
+            var context = new Olca.Core.Logic.CardEffects.BattleContext(battle, restored);
+            Olca.Core.Logic.CardEffects.CardEffectFactory.CreateEffect(restored).Execute(context);
+            if (counter)
+            {
+                player.TakeDamage(10);
+                Assert.AreEqual(100, player.CurrentHp);
+                battle.DelayedEffects.Update(149);
+                Assert.AreEqual(50, enemy.CurrentHp);
+                battle.DelayedEffects.Update(1);
+            }
+            else
+            {
+                Assert.AreEqual("block-01", battle.Field.GetObstacle(new Vector2Int(3, 0)).ObstacleId);
+            }
+            Assert.AreEqual(41, enemy.CurrentHp);
+        }
+
         private static byte[] Golden(string name)
         {
             string encoded;
